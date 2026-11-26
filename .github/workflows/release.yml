@@ -1,0 +1,53 @@
+name: release
+
+# 打 tag（v*）即发布：校验 tag 与 package.json 版本一致后执行类型检查、测试、库与 Playground 构建，
+# 使用 npm pack 生成预编译 tarball（含 dist/）及 .sha256 校验文件并上传至 GitHub Release。
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Verify tag matches package.json version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:lib
+      - run: npm run build:playground
+      - name: Pack npm tarball and checksum
+        run: |
+          mkdir -p release-assets
+          npm pack --pack-destination release-assets
+          cd release-assets
+          shopt -s nullglob
+          tgz_files=(*.tgz)
+          if [ "${#tgz_files[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 tarball, found ${#tgz_files[@]}"
+            exit 1
+          fi
+          sha256sum "${tgz_files[0]}" > "${tgz_files[0]}.sha256"
+          ls -la
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-assets/*.tgz
+            release-assets/*.tgz.sha256
+          generate_release_notes: true

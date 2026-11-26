@@ -4,6 +4,10 @@
   "description": "Vue 3 port of AWS Cloudscape Design System components, including official visual-refresh-toolbar AppLayout and Board components.",
   "type": "module",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/acdc-awa/cloudscape-vue.git"
+  },
   "sideEffects": [
     "**/*.css",
     "**/*.scss",

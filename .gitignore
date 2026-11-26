@@ -4,3 +4,5 @@ dist-playground
 coverage
 *.local
 .DS_Store
+release-assets
+*.tgz
