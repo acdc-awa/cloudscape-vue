@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { CsBoard, CsBoardItem, CsItemsPalette, type BoardItemDefinition, type BoardItemsChangeDetail, type ItemsPaletteItem } from '@acdc-awa/cloudscape-vue/board'
+import { CSB } from '../../src/board/board-classes'
 
 function mockBoundingRect(
   el: Element,
@@ -356,6 +357,91 @@ describe('CsBoard, CsBoardItem, and CsItemsPalette', () => {
       expect(changes[0].addedItem?.id).toBe('cpu')
     } finally {
       document.elementFromPoint = origElementFromPoint
+      wrapper.unmount()
+    }
+  })
+
+  it('adapts 4-column board items to 6-column spans when container reaches >= 2100px', async () => {
+    const items = ref<BoardItemDefinition<{ title: string }>[]>([
+      { id: 'kpi', columnSpan: 4, rowSpan: 2, columnOffset: { 4: 0 }, data: { title: 'KPI' } },
+      { id: 'trend', columnSpan: 2, rowSpan: 3, columnOffset: { 4: 0 }, data: { title: 'Trend' } },
+      { id: 'share', columnSpan: 2, rowSpan: 3, columnOffset: { 4: 2 }, data: { title: 'Share' } },
+    ])
+
+    let activeWidth = 1200
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect
+    const origResizeObserver = globalThis.ResizeObserver
+    const observerCallbacks: ResizeObserverCallback[] = []
+
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return {
+        left: 0,
+        top: 0,
+        right: activeWidth,
+        bottom: 600,
+        width: activeWidth,
+        height: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect
+    }
+
+    globalThis.ResizeObserver = class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        observerCallbacks.push(cb)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+
+    const wrapper = mount(
+      defineComponent({
+        components: { CsBoard, CsBoardItem },
+        setup() {
+          return { items }
+        },
+        template: `
+          <CsBoard :items="items">
+            <template #item="{ item }">
+              <CsBoardItem :item-id="item.id">
+                <template #header>{{ item.data.title }}</template>
+                <div>Body {{ item.id }}</div>
+              </CsBoardItem>
+            </template>
+          </CsBoard>
+        `,
+      }),
+      { attachTo: document.body }
+    )
+
+    try {
+      await nextTick()
+      // Initially 1200px -> 4 columns
+      expect(wrapper.find(`.${CSB['internal/grid']['columns-4']}`).exists()).toBe(true)
+      const gridItemFor = (id: string) => wrapper.get(`[data-item-id="${id}"]`).element.parentElement as HTMLElement
+      expect(gridItemFor('kpi').style.gridColumnEnd).toBe('span 4')
+      expect(gridItemFor('trend').style.gridColumnEnd).toBe('span 2')
+      expect(gridItemFor('share').style.gridColumnEnd).toBe('span 2')
+
+      // Widen container to 2160px -> switches to 6 columns with 4->6 and 2+2->3+3 spans
+      activeWidth = 2160
+      for (const cb of observerCallbacks) {
+        cb([{ contentRect: { width: 2160 } } as ResizeObserverEntry], {} as ResizeObserver)
+      }
+      await nextTick()
+
+      expect(wrapper.find(`.${CSB['internal/grid']['columns-6']}`).exists()).toBe(true)
+      expect(gridItemFor('kpi').style.gridColumnStart).toBe('1')
+      expect(gridItemFor('kpi').style.gridColumnEnd).toBe('span 6')
+      expect(gridItemFor('trend').style.gridColumnStart).toBe('1')
+      expect(gridItemFor('trend').style.gridColumnEnd).toBe('span 3')
+      expect(gridItemFor('share').style.gridColumnStart).toBe('4')
+      expect(gridItemFor('share').style.gridColumnEnd).toBe('span 3')
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect
+      globalThis.ResizeObserver = origResizeObserver
       wrapper.unmount()
     }
   })

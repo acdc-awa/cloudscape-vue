@@ -5,14 +5,67 @@ import type { BoardItemDefinition, BoardItemDefinitionBase, GridLayout, GridLayo
 
 type AnyItem<D = unknown> = BoardItemDefinition<D>
 
+const BASE_COLUMNS = 4
+const BOUNDARY_4_TO_6 = [0, 2, 3, 4, 6] as const
+
+function scaleColumnSpan(span4: number, targetColumns: number): number {
+  if (targetColumns <= BASE_COLUMNS) {
+    return Math.min(targetColumns, Math.max(MIN_COL_SPAN, Math.round(span4)))
+  }
+  if (targetColumns === 6) {
+    const rounded = Math.round(span4)
+    if (rounded > BASE_COLUMNS) {
+      return Math.min(6, rounded)
+    }
+    const idx = Math.max(0, Math.min(BASE_COLUMNS, rounded))
+    return Math.max(MIN_COL_SPAN, BOUNDARY_4_TO_6[idx])
+  }
+  return Math.min(targetColumns, Math.max(MIN_COL_SPAN, Math.round((span4 * targetColumns) / BASE_COLUMNS)))
+}
+
+function hasExplicitLayoutForColumns<D>(items: readonly AnyItem<D>[], columns: number): boolean {
+  return items.some(
+    (item) =>
+      item.columnSpanByColumns?.[columns] !== undefined ||
+      item.columnOffset?.[columns] !== undefined ||
+      item.definition?.defaultColumnSpanByColumns?.[columns] !== undefined ||
+      (typeof item.columnSpan === 'number' && Number.isFinite(item.columnSpan) && item.columnSpan > BASE_COLUMNS)
+  )
+}
+
 export function interpretItems<D>(items: readonly AnyItem<D>[], columns: number): GridLayout {
+  if (columns === 6 && items.length > 0 && !hasExplicitLayoutForColumns(items, columns)) {
+    const refLayout = interpretItems(items, BASE_COLUMNS)
+    const projectedItems: GridLayoutItem[] = refLayout.items.map((refItem) => {
+      const start = BOUNDARY_4_TO_6[Math.max(0, Math.min(BASE_COLUMNS, refItem.x))]
+      const end = BOUNDARY_4_TO_6[Math.max(0, Math.min(BASE_COLUMNS, refItem.x + refItem.width))]
+      return {
+        id: refItem.id,
+        x: start,
+        y: refItem.y,
+        width: Math.max(1, end - start),
+        height: refItem.height,
+      }
+    })
+    projectedItems.sort(itemComparator)
+    return { items: projectedItems, columns, rows: refLayout.rows }
+  }
+
   const layoutItems: GridLayoutItem[] = []
   const columnHeights = Array(columns).fill(0)
 
   function getColumnSpan(item: AnyItem<D>): number {
     const minColumnSpan = getMinColumnSpan(item, columns)
-    const columnSpan = item.columnSpan ?? getDefaultColumnSpan(item, columns)
-    return Math.min(columns, Math.max(minColumnSpan, columnSpan))
+    const explicitSpan = item.columnSpanByColumns?.[columns]
+    let rawSpan: number
+    if (typeof explicitSpan === 'number' && Number.isFinite(explicitSpan)) {
+      rawSpan = explicitSpan
+    } else if (typeof item.columnSpan === 'number' && Number.isFinite(item.columnSpan)) {
+      rawSpan = columns > BASE_COLUMNS ? scaleColumnSpan(item.columnSpan, columns) : item.columnSpan
+    } else {
+      rawSpan = getDefaultColumnSpan(item, columns)
+    }
+    return Math.min(columns, Math.max(minColumnSpan, Math.round(rawSpan)))
   }
 
   function getRowSpan(item: AnyItem<D>): number {
@@ -94,13 +147,29 @@ export function transformItems<D>(
     const { id, x, width, height } = sortedLayout[index]
     const item = { ...getItem(id) }
 
+    if (item.columnSpanByColumns) {
+      item.columnSpanByColumns = { ...item.columnSpanByColumns }
+    }
+
     if (index >= changeFromIndex) {
       item.columnOffset = undefined
     }
     item.columnOffset = { ...item.columnOffset, [gridLayout.columns]: x }
 
-    if (item.id === resizeTarget) {
-      item.columnSpan = width
+    if (gridLayout.columns === BASE_COLUMNS) {
+      if (item.id === resizeTarget) {
+        item.columnSpan = width
+        item.rowSpan = height
+        if (item.columnSpanByColumns) {
+          item.columnSpanByColumns[BASE_COLUMNS] = width
+        }
+      }
+    } else if (gridLayout.columns > 1) {
+      item.columnSpanByColumns = { ...item.columnSpanByColumns, [gridLayout.columns]: width }
+      if (item.id === resizeTarget) {
+        item.rowSpan = height
+      }
+    } else if (item.id === resizeTarget) {
       item.rowSpan = height
     }
 
@@ -127,7 +196,13 @@ export function getMinColumnSpan<D>(item: BoardItemDefinitionBase<D>, columns: n
 }
 
 export function getDefaultColumnSpan<D>(item: BoardItemDefinitionBase<D>, columns: number): number {
-  return Math.min(columns, Math.max(getMinColumnSpan(item, columns), item.definition?.defaultColumnSpan ?? DEFAULT_COL_SPAN))
+  const minSpan = getMinColumnSpan(item, columns)
+  const explicitDefault = item.definition?.defaultColumnSpanByColumns?.[columns]
+  if (typeof explicitDefault === 'number' && Number.isFinite(explicitDefault)) {
+    return Math.min(columns, Math.max(minSpan, Math.round(explicitDefault)))
+  }
+  const baseSpan = item.definition?.defaultColumnSpan ?? DEFAULT_COL_SPAN
+  return Math.min(columns, Math.max(minSpan, scaleColumnSpan(baseSpan, columns)))
 }
 
 export function getMinRowSpan<D>(item: BoardItemDefinitionBase<D>): number {

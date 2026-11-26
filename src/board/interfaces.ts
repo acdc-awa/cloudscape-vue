@@ -18,11 +18,16 @@ export type HandleActiveState = null | 'pointer' | 'uap'
 
 export type UapDirection = 'inline-start' | 'inline-end' | 'block-start' | 'block-end'
 
+export interface BoardItemColumnSpan {
+  [columns: number]: number
+}
+
 export interface BoardItemSizeDefinition {
   minRowSpan?: number
   minColumnSpan?: number
   defaultRowSpan?: number
   defaultColumnSpan?: number
+  defaultColumnSpanByColumns?: BoardItemColumnSpan
 }
 
 export interface BoardItemColumnOffset {
@@ -37,6 +42,7 @@ export interface BoardItemDefinitionBase<D = DataFallbackType> {
 
 export interface BoardItemDefinition<D = DataFallbackType> extends BoardItemDefinitionBase<D> {
   columnOffset?: BoardItemColumnOffset
+  columnSpanByColumns?: BoardItemColumnSpan
   rowSpan?: number
   columnSpan?: number
 }

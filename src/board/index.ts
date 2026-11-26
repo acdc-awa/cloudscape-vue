@@ -29,6 +29,7 @@ export type {
   BoardI18nStrings,
   BoardItemActions,
   BoardItemColumnOffset,
+  BoardItemColumnSpan,
   BoardItemDefinition,
   BoardItemDefinitionBase,
   BoardItemI18nStrings,
