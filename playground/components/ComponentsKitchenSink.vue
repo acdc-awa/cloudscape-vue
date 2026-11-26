@@ -1,0 +1,239 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import {
+  CsAlert,
+  CsBadge,
+  CsBox,
+  CsButton,
+  CsButtonDropdown,
+  CsColumnLayout,
+  CsContainer,
+  CsFormField,
+  CsHeader,
+  CsInput,
+  CsKeyValuePairs,
+  CsModal,
+  CsSelect,
+  CsSpaceBetween,
+  CsStatusIndicator,
+  CsTable,
+  CsTabs,
+  CsToggle,
+  messageBox,
+  toast,
+  type ButtonDropdownItemClickDetail,
+  type SelectOption,
+  type TableColumn,
+  type TabItem,
+} from '@acdc-awa/cloudscape-vue'
+import { CsBarChart, CsLineChart } from '@acdc-awa/cloudscape-vue/chart'
+import { NODE_INSTANCES, REGIONAL_BAR_SERIES, TRAFFIC_LINE_SERIES } from '../data/demoData'
+
+const activeTabId = ref('controls')
+const tabs: TabItem[] = [
+  { id: 'controls', label: '表单与交互' },
+  { id: 'data', label: '数据展示与反馈' },
+  { id: 'charts', label: 'SVG 图表' },
+]
+
+const serviceName = ref('xpanel-edge-gateway')
+const selectedRegion = ref<string>('ap-northeast-1')
+const regionOptions: SelectOption[] = [
+  { label: '亚太东北 (东京 ap-northeast-1)', value: 'ap-northeast-1' },
+  { label: '亚太东南 (新加坡 ap-southeast-1)', value: 'ap-southeast-1' },
+  { label: '欧洲中部 (法兰克福 eu-central-1)', value: 'eu-central-1' },
+]
+const autoScale = ref(true)
+const alertVisible = ref(true)
+const modalVisible = ref(false)
+
+const tableColumns: TableColumn[] = [
+  { id: 'name', header: '节点名称', key: 'name' },
+  { id: 'region', header: '区域', key: 'region' },
+  { id: 'status', header: '状态' },
+  { id: 'cpu', header: 'CPU', key: 'cpu', align: 'end' },
+  { id: 'connections', header: '并发连接', key: 'connections', align: 'end' },
+]
+
+function onSaveConfig() {
+  toast.success(`已保存服务 ${serviceName.value}（区域：${selectedRegion.value}）`)
+}
+
+async function onDangerousReset() {
+  try {
+    await messageBox.confirm('此操作会将 Kitchen Sink 表单项恢复为默认值，是否继续？', '确认重置演示参数', {
+      confirmButtonText: '确认重置',
+      cancelButtonText: '取消',
+      type: 'warning',
+      danger: true,
+    })
+    serviceName.value = 'xpanel-edge-gateway'
+    selectedRegion.value = 'ap-northeast-1'
+    autoScale.value = true
+    toast.info('已恢复默认演示参数')
+  } catch {
+    // 取消操作
+  }
+}
+
+function onDropdownCommand(detail: ButtonDropdownItemClickDetail) {
+  toast.info(`触发操作：${String(detail.id)}`)
+}
+</script>
+
+<template>
+  <CsSpaceBetween size="l">
+    <CsAlert
+      v-model:visible="alertVisible"
+      type="info"
+      header="组件库主题实时联动"
+      dismissible
+      @dismiss="alertVisible = false"
+    >
+      切换顶部栏的深色模式或紧凑模式，下方所有核心组件、图表与表格均会同步响应 Cloudscape 官方 Design Tokens。
+    </CsAlert>
+
+    <CsTabs v-model="activeTabId" :tabs="tabs" aria-label="组件展示分组">
+      <template v-if="activeTabId === 'controls'">
+        <CsContainer>
+          <template #header>
+            <CsHeader variant="h2" description="表单域上下文绑定、选择器、开关与弹窗反馈">
+              基础交互与表单控件
+            </CsHeader>
+          </template>
+
+          <CsSpaceBetween size="m">
+            <CsColumnLayout :columns="2">
+              <CsFormField
+                label="服务标识符"
+                description="仅支持小写字母、数字与连字符"
+                constraint-text="长度 3 - 40 个字符"
+                :error-text="serviceName.trim().length < 3 ? '名称至少需要 3 个字符' : undefined"
+              >
+                <CsInput v-model="serviceName" placeholder="输入服务名称" clearable />
+              </CsFormField>
+
+              <CsFormField label="默认部署区域" description="选择下发目标集群所属地域">
+                <CsSelect v-model="selectedRegion" :options="regionOptions" filterable />
+              </CsFormField>
+            </CsColumnLayout>
+
+            <CsFormField label="弹性扩缩容" description="高峰期自动扩容节点实例">
+              <CsToggle v-model="autoScale" label="启用基于 CPU 水位线的自动扩容" />
+            </CsFormField>
+
+            <CsSpaceBetween direction="horizontal" size="xs">
+              <CsButton variant="primary" @click="onSaveConfig">保存设置</CsButton>
+              <CsButton @click="modalVisible = true">打开 Modal 示例</CsButton>
+              <CsButtonDropdown
+                text="更多操作"
+                :items="[
+                  { id: 'sync', text: '同步配置到节点', iconName: 'refresh' },
+                  { id: 'export', text: '导出 JSON', iconName: 'download' },
+                  { id: 'delete', text: '清空缓存', danger: true, dividerBefore: true },
+                ]"
+                @item-click="onDropdownCommand"
+              />
+              <CsButton variant="danger-outline" @click="onDangerousReset">确认框测试</CsButton>
+            </CsSpaceBetween>
+          </CsSpaceBetween>
+        </CsContainer>
+      </template>
+
+      <template v-else-if="activeTabId === 'data'">
+        <CsSpaceBetween size="l">
+          <CsContainer>
+            <template #header>
+              <CsHeader variant="h2">状态徽标与键值对摘要</CsHeader>
+            </template>
+
+            <CsSpaceBetween size="m">
+              <CsSpaceBetween direction="horizontal" size="s" align-items="center">
+                <CsBadge color="blue">Visual Refresh</CsBadge>
+                <CsBadge color="green">Zero Runtime Deps</CsBadge>
+                <CsBadge color="red">Alert Sample</CsBadge>
+                <CsStatusIndicator type="success" text="健康运行中" />
+                <CsStatusIndicator type="warning" text="高负载预警" />
+                <CsStatusIndicator type="in-progress" text="正在下发" />
+                <CsStatusIndicator type="stopped" text="已下线" />
+              </CsSpaceBetween>
+
+              <CsKeyValuePairs
+                :columns="3"
+                :items="[
+                  { label: 'Package Name', value: '@acdc-awa/cloudscape-vue' },
+                  { label: 'Peer Dependency', value: 'vue >= 3.5.0' },
+                  { label: 'AppLayout Engine', value: 'visual-refresh-toolbar' },
+                ]"
+              />
+            </CsSpaceBetween>
+          </CsContainer>
+
+          <CsContainer disable-content-paddings>
+            <template #header>
+              <CsHeader variant="h2" :counter="`(${NODE_INSTANCES.length})`">边缘节点表格</CsHeader>
+            </template>
+
+            <CsTable :items="NODE_INSTANCES" :columns="tableColumns" track-by="id" striped-rows>
+              <template #cell-status="{ item }">
+                <CsStatusIndicator
+                  :type="item.status"
+                  :text="item.status === 'online' ? '在线' : item.status === 'degraded' ? '繁忙' : '离线'"
+                />
+              </template>
+            </CsTable>
+          </CsContainer>
+        </CsSpaceBetween>
+      </template>
+
+      <template v-else>
+        <CsColumnLayout :columns="2">
+          <CsContainer>
+            <template #header>
+              <CsHeader variant="h2">折线图 (@acdc-awa/cloudscape-vue/chart)</CsHeader>
+            </template>
+            <CsLineChart
+              :series="TRAFFIC_LINE_SERIES"
+              :height="260"
+              x-title="采样时刻"
+              y-title="Mbps"
+            />
+          </CsContainer>
+
+          <CsContainer>
+            <template #header>
+              <CsHeader variant="h2">堆叠柱状图 (@acdc-awa/cloudscape-vue/chart)</CsHeader>
+            </template>
+            <CsBarChart
+              :series="REGIONAL_BAR_SERIES"
+              :height="260"
+              stacked-bars
+              x-title="区域"
+              y-title="负载 (%)"
+            />
+          </CsContainer>
+        </CsColumnLayout>
+      </template>
+    </CsTabs>
+
+    <CsModal v-model:visible="modalVisible" header="Cloudscape Modal 示例" size="medium" @close="modalVisible = false">
+      <CsBox variant="p">
+        该弹窗自带焦点管理、Esc 关闭与 Body 滚动锁栈。点击底部操作按钮或右上角图标均可关闭。
+      </CsBox>
+      <template #footer>
+        <CsSpaceBetween direction="horizontal" size="xs">
+          <CsButton @click="modalVisible = false">关闭</CsButton>
+          <CsButton
+            variant="primary"
+            @click="
+              modalVisible = false;
+              toast.success('已完成 Modal 操作')
+            "
+          >
+            确定
+          </CsButton>
+        </CsSpaceBetween>
+      </template>
+    </CsModal>
+  </CsSpaceBetween>
+</template>
