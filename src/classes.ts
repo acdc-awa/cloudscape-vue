@@ -1658,7 +1658,8 @@ export const CS: Record<string, Record<string, string>> = {
   },
   "drag-handle": {
       "handle": "awsui_handle_sdha6_29ghs_9",
-      "handle-disabled_sdha6_29ghs_24).awsui_active": "awsui_handle-disabled_sdha6_29ghs_24).awsui_active_sdha6_29ghs_27",
+      "active": "awsui_active_sdha6_29ghs_27",
+      "handle-disabled": "awsui_handle-disabled_sdha6_29ghs_24",
       "handle-drag-indicator": "awsui_handle-drag-indicator_sdha6_29ghs_24",
       "handle-resize-area": "awsui_handle-resize-area_sdha6_29ghs_30",
       "handle-resize-horizontal": "awsui_handle-resize-horizontal_sdha6_29ghs_48",

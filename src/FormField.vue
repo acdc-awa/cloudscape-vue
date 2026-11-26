@@ -106,7 +106,7 @@ const SecondaryControlProvider = defineComponent({
 </script>
 
 <template>
-  <div :class="cx(CS['form-field'].root, stretch && CS['form-field'].stretch)">
+  <div :class="cx(CS['form-field'].root, stretch && 'cs-form-field-stretch')">
     <div
       :class="
         cx(

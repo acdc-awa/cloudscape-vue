@@ -45,7 +45,7 @@ const iconName = computed(() => {
 })
 
 const alertClasses = computed(() =>
-  cx(CS.alert.alert, CS.alert[`type-${props.type}`], CS.alert['icon-size-normal'], props.dismissible && CS.alert['with-dismiss'])
+  cx(CS.alert.alert, CS.alert[`type-${props.type}`], CS.alert['icon-size-normal'])
 )
 </script>
 

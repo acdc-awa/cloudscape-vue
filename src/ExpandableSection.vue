@@ -97,7 +97,7 @@ const wrapperClasses = computed(() =>
             <span :class="cs['header-text']">
               <slot name="header">{{ header }}</slot>
             </span>
-            <span v-if="headerCounter !== undefined" :class="cs['header-counter']">{{ headerCounter }}</span>
+            <span v-if="headerCounter !== undefined" :class="CS.header.counter">{{ headerCounter }}</span>
             <span v-if="!hideExpandIcon && iconAtEnd" :class="cx(cs['icon-container'], cs['icon-container-end'])">
               <Icon name="angle-down" :class="cx(cs.icon, isExpanded && cs.expanded)" />
             </span>
@@ -142,7 +142,6 @@ const wrapperClasses = computed(() =>
           <div
             :class="
               cx(
-                CS['expandable-section']['content-inner-body'],
                 CS['expandable-section'][`content-inner-body-${variant}`],
                 disableContentPaddings && CS['expandable-section']['disable-content-paddings']
               )
