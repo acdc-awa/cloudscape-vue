@@ -1,24 +1,50 @@
 /*
- * CsTable：官方 Table 结构与 token，但仪表盘卡片内需要更紧凑的单元格留白。
- * 官方 CSS 选择器带 :not(#\9)，普通选择器压不住间距，这里用 !important 覆盖。
- * 作用域限定在紧凑表（compact，即带 awsui-context-compact-table 的表）——此前无条件
- * 命中所有 CsTable，把管理端普通表格也压成 6px/10px 的仪表盘间距。
- * 亮/暗色由 body.awsui-dark-mode 自动切换。
+ * 统一列表 / 表格行高与密度体系（CsTable 与 CsList 共享同一套 token）：
+ *   compact     -> 最小行高 40px，上下留白 6px
+ *   default     -> 最小行高 48px，上下留白 8px
+ *   comfortable -> 最小行高 64px，上下留白 12px（多行内容自然撑高，不裁切）
+ *
+ * 官方 Cloudscape Table 选择器带 :not(#\9)，普通选择器压不住间距与滚动条，
+ * 这里统一用 !important 覆盖为组件库默认行为（紧凑左右留白 + 细横向滚动条）。
+ * 亮/暗色由 body.awsui-dark-mode 与 Cloudscape token 自动切换。
  */
+
+.cs-density-compact {
+  --cs-list-row-min-height: 40px;
+  --cs-list-cell-padding-y: 6px;
+  --cs-list-cell-padding-x: 10px;
+}
+
+.cs-density-default {
+  --cs-list-row-min-height: 48px;
+  --cs-list-cell-padding-y: 8px;
+  --cs-list-cell-padding-x: 10px;
+}
+
+.cs-density-comfortable {
+  --cs-list-row-min-height: 64px;
+  --cs-list-cell-padding-y: 12px;
+  --cs-list-cell-padding-x: 12px;
+}
+
 .cs-cloudscape-table {
   inline-size: 100%;
   background: transparent;
 }
 
-.cs-cloudscape-table.awsui-context-compact-table th[class*='header-cell'],
-.cs-cloudscape-table.awsui-context-compact-table td[class*='body-cell'] {
+.cs-cloudscape-table th[class*='header-cell'],
+.cs-cloudscape-table td[class*='body-cell'] {
   padding: 0 !important;
 }
 
-.cs-cloudscape-table.awsui-context-compact-table [class*='header-cell-content'],
-.cs-cloudscape-table.awsui-context-compact-table [class*='body-cell-content'] {
+.cs-cloudscape-table [class*='header-cell-content'] {
   padding-block: 6px !important;
-  padding-inline: 10px !important;
+  padding-inline: var(--cs-list-cell-padding-x, 10px) !important;
+}
+
+.cs-cloudscape-table [class*='body-cell-content'] {
+  padding-block: var(--cs-list-cell-padding-y, 8px) !important;
+  padding-inline: var(--cs-list-cell-padding-x, 10px) !important;
 }
 
 .cs-cloudscape-table thead th {
@@ -26,43 +52,141 @@
 }
 
 .cs-cloudscape-table tbody tr {
-  height: 48px;
+  height: var(--cs-list-row-min-height, 48px);
 }
 
 .cs-cloudscape-table td[class*='body-cell'] {
   vertical-align: middle !important;
 }
 
+/* CsTable 内置行拖拽排序：抓手列与拖拽态 */
+.cs-cloudscape-table .cs-table-drag-col {
+  width: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  text-align: center;
+}
+
+.cs-cloudscape-table .cs-table-drag-cell {
+  padding-inline: 4px !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cs-table-drag-handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 4px;
+  color: var(--color-text-body-secondary-66ygbb, #656871);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.cs-table-drag-handle:hover {
+  color: var(--color-text-body-default-b2us04, #000716);
+  background: var(--color-background-button-normal-hover-1ajrtx, rgba(0, 7, 22, 0.06));
+}
+
+.cs-table-drag-handle:active {
+  cursor: grabbing;
+}
+
+.cs-cloudscape-table.cs-table-is-dragging tbody {
+  user-select: none;
+  cursor: grabbing;
+}
+
+.cs-cloudscape-table.cs-table-is-dragging tbody tr:not(.cs-table-row-dragging) {
+  pointer-events: none;
+}
+
+.cs-cloudscape-table tbody tr.cs-table-row-dragging {
+  position: relative;
+  z-index: 2;
+  background: var(--color-background-container-content-mjfil9, #ffffff);
+  box-shadow: 0 4px 14px rgba(0, 7, 22, 0.16);
+}
+
 /*
  * 官方把表格 wrapper 的滚动条整体隐藏（桌面端另有一条粘性横向滚动条，
- * 这里没有实现）。仪表盘的紧凑表放在可缩放的小卡片里，窄卡片下滚动条一隐
- * 就完全看不出还能横滑——恢复一条细滚动条作为可发现的滑动入口。
- * vendor 规则带 :not(#\9)，只能 !important 覆盖。
+ * 这里没有实现）。恢复一条细滚动条作为窄容器下可发现的横滑入口。
  */
-.cs-cloudscape-table.awsui-context-compact-table [class*='awsui_wrapper_'] {
+.cs-cloudscape-table [class*='awsui_wrapper_'] {
   scrollbar-width: thin !important;
   scrollbar-color: var(--color-text-status-inactive-fqjc97, #879596) transparent !important;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
 }
 
-.cs-cloudscape-table.awsui-context-compact-table [class*='awsui_wrapper_']::-webkit-scrollbar {
+.cs-cloudscape-table [class*='awsui_wrapper_']::-webkit-scrollbar {
   display: block !important;
   block-size: 10px;
   inline-size: 10px;
 }
 
-.cs-cloudscape-table.awsui-context-compact-table [class*='awsui_wrapper_']::-webkit-scrollbar-track {
+.cs-cloudscape-table [class*='awsui_wrapper_']::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.cs-cloudscape-table.awsui-context-compact-table [class*='awsui_wrapper_']::-webkit-scrollbar-thumb {
+.cs-cloudscape-table [class*='awsui_wrapper_']::-webkit-scrollbar-thumb {
   background-color: var(--color-text-status-inactive-fqjc97, #879596);
   background-clip: content-box;
   border: 2px solid transparent;
   border-radius: 8px;
 }
 
-.cs-cloudscape-table.awsui-context-compact-table [class*='awsui_wrapper_']::-webkit-scrollbar-thumb:hover {
+.cs-cloudscape-table [class*='awsui_wrapper_']::-webkit-scrollbar-thumb:hover {
   background-color: var(--color-text-body-secondary-66ygbb, #656871);
+}
+
+/* CsList：无表头分割线列表，与 CsTable embedded 共享行高、留白与分割线语言 */
+.cs-list {
+  inline-size: 100%;
+  min-inline-size: 0;
+  background: transparent;
+}
+
+.cs-list-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cs-list-item {
+  min-inline-size: 0;
+  min-block-size: var(--cs-list-row-min-height, 48px);
+  padding-block: var(--cs-list-cell-padding-y, 8px);
+  padding-inline: var(--cs-list-cell-padding-x, 10px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-block-end: 1px solid var(--color-border-divider-default-diwd4w, #e9ebed);
+}
+
+.cs-list-item:last-child {
+  border-block-end: none;
+}
+
+.cs-list.is-striped .cs-list-item:nth-child(even) {
+  background: var(--color-background-cell-shaded-twxsbz, #f2f3f3);
+}
+
+.cs-list-state {
+  min-block-size: var(--cs-list-row-min-height, 48px);
+  padding-block: 16px;
+  padding-inline: var(--cs-list-cell-padding-x, 10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text-body-secondary-66ygbb, #656871);
 }

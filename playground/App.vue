@@ -349,7 +349,7 @@ function markAllNotificationsRead() {
                   :items="NODE_INSTANCES"
                   :columns="instanceColumns"
                   track-by="id"
-                  compact
+                  row-density="compact"
                   variant="embedded"
                   striped-rows
                 >

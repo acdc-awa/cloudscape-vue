@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, toRef, watch } from 'vue'
+import Icon from './Icon.vue'
 import Spinner from './Spinner.vue'
 import { CS } from './classes'
+import type { RowDensity } from './list-density'
 import { TABLE_BODY_CELL, TABLE_HEADER_CELL } from './table-classes'
+import { useCsTableRowDrag, type TableReorderDetail } from './table-row-drag'
 import { cx } from './utils'
 
 export interface TableColumn {
@@ -30,8 +33,11 @@ const props = withDefaults(
     trackBy?: string | ((item: any, index: number) => string | number)
     wrapLines?: boolean
     stripedRows?: boolean
-    /** 仪表盘等密集场景：套用官方 compact 间距并收紧单元格内边距（默认关闭，需显式开启） */
-    compact?: boolean
+    /** 行高与纵向留白密度：compact (40px) / default (48px) / comfortable (64px) */
+    rowDensity?: RowDensity
+    /** 启用行拖拽排序（需至少 2 行才显示抓手列，松手且顺序变化时触发 @reorder） */
+    draggableRows?: boolean
+    dragHandleLabel?: string
     rowClass?: (item: any, index: number) => string | Record<string, boolean> | undefined
   }>(),
   {
@@ -43,13 +49,48 @@ const props = withDefaults(
     trackBy: undefined,
     wrapLines: true,
     stripedRows: false,
-    compact: false,
+    rowDensity: 'default',
+    draggableRows: false,
+    dragHandleLabel: '拖拽调整顺序',
     rowClass: undefined,
   }
 )
 
+const emit = defineEmits<{
+  (e: 'reorder', detail: TableReorderDetail): void
+}>()
+
+function rowKey(item: any, index: number): string | number {
+  if (typeof props.trackBy === 'function') return props.trackBy(item, index)
+  if (typeof props.trackBy === 'string') return item?.[props.trackBy] ?? index
+  return index
+}
+
+const sourceItems = toRef(props, 'items')
+const canDrag = computed(() => props.draggableRows && sourceItems.value.length > 1)
+
+const { draggingKey, localOrder, onPointerDown: onDragPointerDown, resetLocalOrder } = useCsTableRowDrag({
+  enabled: canDrag,
+  sourceItems,
+  getKey: rowKey,
+  onReorder: (detail) => emit('reorder', detail),
+})
+
+watch(
+  () => props.items,
+  () => resetLocalOrder()
+)
+
+const renderedItems = computed(() => localOrder.value ?? props.items)
+const showDragColumn = computed(() => props.draggableRows && renderedItems.value.length > 1)
+
 const rootClasses = computed(() =>
-  cx(CS.table.root, 'cs-cloudscape-table', props.compact && 'awsui-context-compact-table')
+  cx(
+    CS.table.root,
+    'cs-cloudscape-table',
+    `cs-density-${props.rowDensity}`,
+    draggingKey.value !== null && 'cs-table-is-dragging'
+  )
 )
 
 const wrapperClasses = computed(() =>
@@ -81,12 +122,6 @@ const bodyContentClasses = computed(() =>
   )
 )
 
-function rowKey(item: any, index: number): string | number {
-  if (typeof props.trackBy === 'function') return props.trackBy(item, index)
-  if (typeof props.trackBy === 'string') return item?.[props.trackBy] ?? index
-  return index
-}
-
 function valueFor(item: any, column: TableColumn, index = 0) {
   if (column.cell) return column.cell(item, index)
   return column.key ? item?.[column.key] : undefined
@@ -113,10 +148,16 @@ function contentStyle(column: TableColumn) {
 
 <template>
   <div :class="rootClasses">
-    <div :class="wrapperClasses">
+    <div :class="wrapperClasses" @dragstart="showDragColumn ? $event.preventDefault() : undefined">
       <table :class="CS.table.table" :aria-label="ariaLabel">
         <thead :class="CS.table['thead-active']">
           <tr :class="CS.table.row">
+            <th
+              v-if="showDragColumn"
+              :class="[headerClasses, 'cs-table-drag-col']"
+              scope="col"
+              :aria-label="dragHandleLabel"
+            />
             <th
               v-for="(column, colIndex) in columns"
               :key="column.id"
@@ -135,12 +176,29 @@ function contentStyle(column: TableColumn) {
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody @pointerdown="onDragPointerDown">
           <tr
-            v-for="(item, rowIndex) in items"
+            v-for="(item, rowIndex) in renderedItems"
             :key="rowKey(item, rowIndex)"
-            :class="[CS.table.row, props.rowClass?.(item, rowIndex)]"
+            :data-cs-drag-key="showDragColumn ? String(rowKey(item, rowIndex)) : undefined"
+            :class="[
+              CS.table.row,
+              draggingKey === String(rowKey(item, rowIndex)) && 'cs-table-row-dragging',
+              props.rowClass?.(item, rowIndex),
+            ]"
           >
+            <td v-if="showDragColumn" :class="[bodyCellClasses, 'cs-table-drag-col']">
+              <div :class="[bodyContentClasses, 'cs-table-drag-cell']">
+                <span
+                  class="cs-table-drag-handle"
+                  data-cs-drag-handle
+                  :title="dragHandleLabel"
+                  :aria-label="dragHandleLabel"
+                >
+                  <Icon name="drag-indicator" />
+                </span>
+              </div>
+            </td>
             <td
               v-for="column in columns"
               :key="column.id"
@@ -160,8 +218,8 @@ function contentStyle(column: TableColumn) {
               </div>
             </td>
           </tr>
-          <tr v-if="!items.length" :class="CS.table.row">
-            <td :class="[CS.table['cell-merged'], bodyCellClasses]" :colspan="columns.length">
+          <tr v-if="!renderedItems.length" :class="CS.table.row">
+            <td :class="[CS.table['cell-merged'], bodyCellClasses]" :colspan="columns.length + (showDragColumn ? 1 : 0)">
               <div :class="CS.table['cell-merged-content']">
                 <span v-if="loading" class="cs-table-loading">
                   <Spinner size="normal" />
