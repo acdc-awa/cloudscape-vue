@@ -61,3 +61,43 @@ export interface ChartProps {
   /** Emphasizes the zero baseline (official `emphasizeBaselineAxis`). */
   emphasizeBaselineAxis?: boolean
 }
+
+export interface PieChartDetailRow {
+  key: string
+  value: string
+  /** Highlights the value with accent link color (e.g. share percentage). */
+  accent?: boolean
+}
+
+export interface PieChartDatum {
+  title: string
+  value: number
+  /** Explicit color; when omitted the categorical palette assigns one. */
+  color?: string
+  /** Optional custom detail rows shown inside the hover popover. */
+  details?: PieChartDetailRow[]
+}
+
+export interface PieChartProps {
+  data?: PieChartDatum[]
+  variant?: 'donut' | 'pie'
+  /** Explicit height in px when `fitHeight` is false. */
+  height?: number
+  /** Fill parent container height. */
+  fitHeight?: boolean
+  /** Donut inner metric primary value (shown in center when variant="donut"). */
+  innerMetricValue?: string
+  /** Donut inner metric subtitle (shown below innerMetricValue). */
+  innerMetricDescription?: string
+  /** Custom detail popover rows builder (overrides datum.details if provided). */
+  detailPopoverContent?: (datum: PieChartDatum, sum: number) => PieChartDetailRow[]
+  /** Default value formatter when neither detailPopoverContent nor datum.details is provided. */
+  valueFormatter?: (value: number, sum: number) => string
+  /** Breakpoint width (px) below which the legend stacks underneath the chart. */
+  narrowBreakpoint?: number
+  hideLegend?: boolean
+  legendTitle?: string
+  emptyText?: string
+  ariaLabel?: string
+  loading?: boolean
+}
