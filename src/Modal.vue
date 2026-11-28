@@ -186,8 +186,13 @@ onBeforeUnmount(unlockScroll)
             <div :class="contentClasses">
               <slot />
             </div>
-            <div v-if="$slots.footer" :class="footerClasses">
-              <slot name="footer" />
+            <div v-if="$slots.footer || $slots['footer-left']" :class="footerClasses">
+              <div v-if="$slots['footer-left']" class="cs-modal-footer-left">
+                <slot name="footer-left" />
+              </div>
+              <div v-if="$slots.footer" class="cs-modal-footer-right">
+                <slot name="footer" />
+              </div>
             </div>
           </div>
         </div>
@@ -202,6 +207,21 @@ onBeforeUnmount(unlockScroll)
 .cs-modal-footer {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cs-modal-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-inline-end: auto;
+}
+
+.cs-modal-footer-right {
+  display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;

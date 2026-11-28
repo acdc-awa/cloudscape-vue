@@ -22,7 +22,7 @@ withDefaults(
 <template>
   <div :class="CS['key-value-pairs']['key-value-pairs']" :aria-label="ariaLabel">
     <ColumnLayout :columns="columns" variant="text-grid" tag="dl">
-      <div v-for="(item, index) in items" :key="index">
+      <div v-for="(item, index) in items" :key="item.key ?? index">
         <dt :class="CS['key-value-pairs']['key-label']">{{ item.label }}</dt>
         <dd :class="CS['key-value-pairs'].detail">
           <!-- 官方 detail 支持 ReactNode；这里用 value 插槽承载徽标/等宽代码等富内容，

@@ -92,7 +92,7 @@ export default defineComponent({
         CS['column-layout'][`grid-breakpoint-${breakpoint.value}`],
         (props.borders === 'vertical' || props.borders === 'all') && CS['column-layout']['grid-vertical-borders'],
         (props.borders === 'horizontal' || props.borders === 'all') && CS['column-layout']['grid-horizontal-borders'],
-        (props.disableGutters || props.variant !== 'text-grid') && CS['column-layout']['grid-no-gutters']
+        (props.disableGutters || props.variant === 'text-grid') && CS['column-layout']['grid-no-gutters']
       )
       return h('div', { ref: rootRef, class: CS['column-layout']['column-layout'] }, [
         h(
@@ -100,7 +100,7 @@ export default defineComponent({
           {
             tag: props.tag,
             class: gridClass,
-            disableGutters: true,
+            disableGutters: props.disableGutters || props.variant === 'text-grid',
             gridDefinition: definition,
           },
           slots
