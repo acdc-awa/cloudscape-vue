@@ -450,18 +450,21 @@ onBeforeUnmount(() => {
     <template v-if="rows > 0">
       <BoardGrid :columns="itemsLayout.columns" :is-rtl="isRtl" :density="density">
         <template #default="{ gridContext }">
-          <BoardGridItem v-for="ph in placeholdersLayout.items" :key="ph.id" :item="ph">
-            <BoardPlaceholder
-              :id="ph.id"
-              :state="placeholderStateFor(ph.id)"
-              :grid-context="gridContext"
-              :columns="itemsLayout.columns"
-            />
-          </BoardGridItem>
+          <template v-if="itemsLayout.columns > 1">
+            <BoardGridItem v-for="ph in placeholdersLayout.items" :key="ph.id" :item="ph">
+              <BoardPlaceholder
+                :id="ph.id"
+                :state="placeholderStateFor(ph.id)"
+                :grid-context="gridContext"
+                :columns="itemsLayout.columns"
+              />
+            </BoardGridItem>
+          </template>
 
           <BoardGridItem
             v-for="item in sortedDisplayItems"
             :key="item.id"
+            :auto-height="itemsLayout.columns === 1"
             :item="
               layoutItemById.get(item.id) ?? {
                 id: item.id,

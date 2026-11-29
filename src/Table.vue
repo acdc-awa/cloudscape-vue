@@ -18,6 +18,22 @@ export interface TableColumn {
   minWidth?: number | string
   align?: 'start' | 'center' | 'end'
   cell?: (item: any, index: number) => string | number | null | undefined
+  /** 开启该列的表头点击排序（对齐 Cloudscape Table API） */
+  sortingField?: string
+  /** 自定义比较函数（可选，与 sortingField 任选其一即可开启列排序） */
+  sortingComparator?: (a: any, b: any) => number
+  /** 首次点击该列时是否默认降序（如速率、金额等数值列） */
+  defaultSortDescending?: boolean
+}
+
+export interface TableSortingColumn {
+  id?: string
+  sortingField?: string
+}
+
+export interface TableSortingChangeDetail {
+  sortingColumn: TableColumn
+  isDescending: boolean
 }
 
 const props = withDefaults(
@@ -39,6 +55,12 @@ const props = withDefaults(
     draggableRows?: boolean
     dragHandleLabel?: string
     rowClass?: (item: any, index: number) => string | Record<string, boolean> | undefined
+    /** 当前排序列（受控，配合 @sorting-change 使用） */
+    sortingColumn?: TableSortingColumn | null
+    /** 当前是否降序 */
+    sortingDescending?: boolean
+    /** 临时禁用所有列头排序 */
+    sortingDisabled?: boolean
   }>(),
   {
     variant: 'embedded',
@@ -53,11 +75,15 @@ const props = withDefaults(
     draggableRows: false,
     dragHandleLabel: '拖拽调整顺序',
     rowClass: undefined,
+    sortingColumn: null,
+    sortingDescending: false,
+    sortingDisabled: false,
   }
 )
 
 const emit = defineEmits<{
   (e: 'reorder', detail: TableReorderDetail): void
+  (e: 'sorting-change', detail: TableSortingChangeDetail): void
 }>()
 
 function rowKey(item: any, index: number): string | number {
@@ -144,6 +170,35 @@ function cellStyle(column: TableColumn) {
 function contentStyle(column: TableColumn) {
   return column.align && column.align !== 'start' ? { textAlign: column.align } : undefined
 }
+
+function isColumnSortable(column: TableColumn): boolean {
+  return !props.sortingDisabled && Boolean(column.sortingField || column.sortingComparator)
+}
+
+function isColumnSorted(column: TableColumn): boolean {
+  const active = props.sortingColumn
+  if (!active) return false
+  if (active.sortingField && column.sortingField) return active.sortingField === column.sortingField
+  if (active.id) return active.id === column.id
+  return false
+}
+
+function ariaSortFor(column: TableColumn): 'ascending' | 'descending' | 'none' | undefined {
+  if (!isColumnSortable(column)) return undefined
+  if (!isColumnSorted(column)) return 'none'
+  return props.sortingDescending ? 'descending' : 'ascending'
+}
+
+function onSortClick(column: TableColumn) {
+  if (!isColumnSortable(column)) return
+  const nextDescending = isColumnSorted(column)
+    ? !props.sortingDescending
+    : Boolean(column.defaultSortDescending)
+  emit('sorting-change', {
+    sortingColumn: column,
+    isDescending: nextDescending,
+  })
+}
 </script>
 
 <template>
@@ -163,11 +218,33 @@ function contentStyle(column: TableColumn) {
               :key="column.id"
               :class="headerClasses"
               scope="col"
+              :aria-sort="ariaSortFor(column)"
               :data-rightmost="colIndex === columns.length - 1 || undefined"
               :style="cellStyle(column)"
             >
               <div :class="TABLE_HEADER_CELL['header-cell-main']">
-                <div :class="TABLE_HEADER_CELL['header-cell-content']" :style="contentStyle(column)">
+                <button
+                  v-if="isColumnSortable(column)"
+                  type="button"
+                  class="cs-table-sort-btn"
+                  :class="{
+                    'is-active': isColumnSorted(column),
+                    'is-align-end': column.align === 'end',
+                    'is-align-center': column.align === 'center',
+                  }"
+                  @click="onSortClick(column)"
+                >
+                  <span :class="TABLE_HEADER_CELL['header-cell-text']">
+                    <slot :name="`header-${column.id}`" :column="column">{{ column.header }}</slot>
+                  </span>
+                  <Icon
+                    :name="isColumnSorted(column) ? (sortingDescending ? 'caret-down-filled' : 'caret-up-filled') : 'caret-down'"
+                    size="x-small"
+                    class="cs-table-sort-icon"
+                    :class="{ 'is-active': isColumnSorted(column) }"
+                  />
+                </button>
+                <div v-else :class="TABLE_HEADER_CELL['header-cell-content']" :style="contentStyle(column)">
                   <div :class="TABLE_HEADER_CELL['header-cell-text']">
                     <slot :name="`header-${column.id}`" :column="column">{{ column.header }}</slot>
                   </div>
@@ -236,6 +313,51 @@ function contentStyle(column: TableColumn) {
 </template>
 
 <style scoped>
+.cs-table-sort-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  inline-size: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+.cs-table-sort-btn.is-align-end {
+  justify-content: flex-end;
+}
+
+.cs-table-sort-btn.is-align-center {
+  justify-content: center;
+}
+
+.cs-table-sort-btn:hover {
+  color: var(--color-text-body-default-b2us04, #0f141a);
+}
+
+.cs-table-sort-btn:focus-visible {
+  outline: 2px solid var(--color-border-item-focused-sewkzn, #006ce0);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.cs-table-sort-icon {
+  flex: none;
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+
+.cs-table-sort-btn:hover .cs-table-sort-icon,
+.cs-table-sort-icon.is-active {
+  opacity: 1;
+}
+
 .cs-table-loading {
   display: inline-flex;
   align-items: center;

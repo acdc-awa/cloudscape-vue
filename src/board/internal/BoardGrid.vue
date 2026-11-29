@@ -64,7 +64,8 @@ const gridClasses = computed(() =>
   cx(
     CSB['internal/grid'].grid,
     effectiveDensity.value === 'compact' && CSB['internal/grid']['grid-compact'],
-    CSB['internal/grid'][`columns-${props.columns}`]
+    CSB['internal/grid'][`columns-${props.columns}`],
+    props.columns === 1 && 'cs-board-single-col'
   )
 )
 
@@ -102,3 +103,34 @@ onBeforeUnmount(() => {
     <slot :grid-context="gridContext" />
   </div>
 </template>
+
+<style>
+/* 单列移动端模式（< 688px）：抬高特异性盖过 vendor 的 grid-auto-rows: 96px，
+   按卡片内容自然撑高，取消固定锁高与内部滚动条，放开竖向触摸滚动。 */
+div.cs-board-single-col:not(#\9) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  gap: var(--space-scaled-l-74681c, 20px);
+}
+
+div.cs-board-single-col:not(#\9) > * {
+  block-size: auto;
+}
+
+div.cs-board-single-col:not(#\9) [class*='awsui_root_lljvd'] {
+  block-size: auto;
+  touch-action: pan-y;
+}
+
+div.cs-board-single-col:not(#\9) [class*='fit-height'],
+div.cs-board-single-col:not(#\9) [class*='content-fit-height'] {
+  block-size: auto;
+  max-block-size: none;
+  overflow: visible;
+}
+
+div.cs-board-single-col:not(#\9) [class*='resizer'] {
+  display: none;
+}
+</style>

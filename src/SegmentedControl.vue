@@ -92,6 +92,7 @@ function onSelectChange(value: string | number | (string | number)[] | '') {
     <div
       :class="
         cx(
+          'cs-segmented-part',
           CS['segmented-control']['segment-part'],
           CS['segmented-control'].refresh,
           CS['segmented-control'][`segment-count-${Math.min(options.length, 6)}`],
@@ -144,6 +145,12 @@ function onSelectChange(value: string | number | (string | number)[] | '') {
 </template>
 
 <style scoped lang="scss">
+/* 暗黑模式下 segment-default (#161d26) 比 segment-wrapper (#0f141a) 亮一档，
+   未选中按钮会出现多余的胶囊底块；设为 transparent 让其自然融入外层容器。 */
+.cs-segmented-part {
+  --awsui-style-background-default-ka4djm: transparent;
+}
+
 /* 官方实现同时渲染分段条与下拉框，由 CSS 在 ≤688px 切换：
    分段条 display:none、下拉框 display:block。分段条的隐藏已由官方
    styles.scoped.css 内的同名媒体查询完成，这里只需管下拉框的显隐。 */

@@ -5,16 +5,24 @@ import type { GridLayoutItem } from '../interfaces'
 
 defineOptions({ name: 'BoardGridItem' })
 
-const props = defineProps<{
-  item: GridLayoutItem
-}>()
+const props = withDefaults(
+  defineProps<{
+    item: GridLayoutItem
+    autoHeight?: boolean
+  }>(),
+  { autoHeight: false }
+)
 
-const itemStyle = computed(() => ({
-  gridRowStart: props.item.y + 1,
-  gridRowEnd: `span ${props.item.height}`,
-  gridColumnStart: props.item.x + 1,
-  gridColumnEnd: `span ${props.item.width}`,
-}))
+const itemStyle = computed(() =>
+  props.autoHeight
+    ? undefined
+    : {
+        gridRowStart: props.item.y + 1,
+        gridRowEnd: `span ${props.item.height}`,
+        gridColumnStart: props.item.x + 1,
+        gridColumnEnd: `span ${props.item.width}`,
+      }
+)
 </script>
 
 <template>

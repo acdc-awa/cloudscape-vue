@@ -169,7 +169,13 @@ const containerRef = ref<HTMLElement | null>(null)
 const bodyRef = ref<HTMLElement | null>(null)
 const open = ref(false)
 const internalPosition = ref<InternalPosition>('top-center')
-const tooltipStyle = ref<Record<string, string>>({})
+const tooltipStyle = ref<Record<string, string>>({
+  position: 'fixed',
+  insetInlineStart: '-9999px',
+  insetBlockStart: '-9999px',
+  visibility: 'hidden',
+  zIndex: '9000',
+})
 let showTimer: ReturnType<typeof setTimeout> | undefined
 let hideTimer: ReturnType<typeof setTimeout> | undefined
 let describedTarget: HTMLElement | null = null
@@ -234,6 +240,7 @@ function updatePosition() {
     position: 'fixed',
     insetInlineStart: `${clampedLeft}px`,
     insetBlockStart: `${clampedTop}px`,
+    visibility: 'visible',
     zIndex: '9000',
   }
 }
@@ -285,8 +292,16 @@ function show() {
   clearTimeout(hideTimer)
   clearTimeout(showTimer)
   showTimer = setTimeout(async () => {
+    tooltipStyle.value = {
+      position: 'fixed',
+      insetInlineStart: '-9999px',
+      insetBlockStart: '-9999px',
+      visibility: 'hidden',
+      zIndex: '9000',
+    }
     open.value = true
     await nextTick()
+    if (!open.value) return
     attachAriaDescribedby()
     updatePosition()
     bindPositionListeners()
@@ -356,7 +371,7 @@ onBeforeUnmount(() => {
       <div
         v-if="open"
         :id="tooltipId"
-        :class="cx(TOOLTIP_PUBLIC_ROOT, CS['internal/components/tooltip'].root)"
+        :class="cx(TOOLTIP_PUBLIC_ROOT, CS['internal/components/tooltip'].root, 'cs-tooltip-root')"
         role="tooltip"
       >
         <div
@@ -393,6 +408,13 @@ onBeforeUnmount(() => {
 .cs-tooltip-trigger {
   display: inline-flex;
   align-items: center;
+}
+
+.cs-tooltip-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9000;
 }
 
 .cs-tooltip-container {

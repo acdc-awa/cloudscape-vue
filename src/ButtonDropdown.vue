@@ -757,13 +757,7 @@ defineExpose({
 <style scoped lang="scss">
 .cs-button-dropdown-panel {
   z-index: 9000;
-  background: var(--color-background-container-content-mjfil9, #ffffff);
-  border: 1px solid var(--color-border-dropdown-container-zmsfa8, #c6c6cd);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
-  overflow: hidden;
   outline: none;
-  padding-block: 4px;
 }
 
 .cs-button-dropdown-group-btn {

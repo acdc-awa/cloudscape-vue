@@ -20,27 +20,28 @@ describe('Layout primitives', () => {
     expect(wrapper.find('.cs-modal-footer-right .btn-save').exists()).toBe(true)
   })
 
-  it('CsColumnLayout keeps grid gutters in default variant and disables them for text-grid or disableGutters', () => {
+  it('CsColumnLayout delegates gutters to column-layout styles matching upstream GridColumnLayout', () => {
     const defaultLayout = mount(CsColumnLayout, {
       props: { columns: 2 },
       slots: { default: '<div>A</div><div>B</div>' },
     })
     const defaultGrid = defaultLayout.find(`.${CS.grid.grid}`)
     expect(defaultGrid.classes()).not.toContain(CS['column-layout']['grid-no-gutters'])
-    expect(defaultGrid.classes()).not.toContain(CS.grid['no-gutters'])
+    expect(defaultGrid.classes()).toContain(CS.grid['no-gutters'])
 
     const textGrid = mount(CsColumnLayout, {
-      props: { columns: 2, variant: 'text-grid' },
+      props: { columns: 2, variant: 'text-grid', disableGutters: true },
       slots: { default: '<div>A</div><div>B</div>' },
     })
     const textGridEl = textGrid.find(`.${CS.grid.grid}`)
-    expect(textGridEl.classes()).toContain(CS['column-layout']['grid-no-gutters'])
+    expect(textGridEl.classes()).not.toContain(CS['column-layout']['grid-no-gutters'])
     expect(textGridEl.classes()).toContain(CS.grid['no-gutters'])
 
     const noGutters = mount(CsColumnLayout, {
       props: { columns: 2, disableGutters: true },
       slots: { default: '<div>A</div><div>B</div>' },
     })
+    expect(noGutters.find(`.${CS.grid.grid}`).classes()).toContain(CS['column-layout']['grid-no-gutters'])
     expect(noGutters.find(`.${CS.grid.grid}`).classes()).toContain(CS.grid['no-gutters'])
   })
 })

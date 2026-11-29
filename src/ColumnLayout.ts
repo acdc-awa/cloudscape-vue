@@ -84,15 +84,19 @@ export default defineComponent({
       const children: VNode[] = flattenVNodes(slots.default?.() ?? [])
       const def = COLUMN_DEFS[props.columns] ?? COLUMN_DEFS[1]
       const definition = children.map(() => ({ colspan: def[breakpoint.value] }))
+      const isTextGridVariant = props.variant === 'text-grid'
+      const shouldDisableGutters = !isTextGridVariant && props.disableGutters
+      const shouldHaveVerticalBorders = !isTextGridVariant && (props.borders === 'vertical' || props.borders === 'all')
+      const shouldHaveHorizontalBorders = !isTextGridVariant && (props.borders === 'horizontal' || props.borders === 'all')
       const gridClass = cx(
         CS['column-layout'].grid,
         CS['column-layout'][`grid-columns-${props.columns}`],
         CS['column-layout'][`grid-variant-${props.variant}`],
         // 官方 CSS 靠断点类来清零每行首列的左边框；没有这个类，首列左侧会多出一条竖线。
         CS['column-layout'][`grid-breakpoint-${breakpoint.value}`],
-        (props.borders === 'vertical' || props.borders === 'all') && CS['column-layout']['grid-vertical-borders'],
-        (props.borders === 'horizontal' || props.borders === 'all') && CS['column-layout']['grid-horizontal-borders'],
-        (props.disableGutters || props.variant === 'text-grid') && CS['column-layout']['grid-no-gutters']
+        shouldHaveVerticalBorders && CS['column-layout']['grid-vertical-borders'],
+        shouldHaveHorizontalBorders && CS['column-layout']['grid-horizontal-borders'],
+        shouldDisableGutters && CS['column-layout']['grid-no-gutters']
       )
       return h('div', { ref: rootRef, class: CS['column-layout']['column-layout'] }, [
         h(
@@ -100,7 +104,9 @@ export default defineComponent({
           {
             tag: props.tag,
             class: gridClass,
-            disableGutters: props.disableGutters || props.variant === 'text-grid',
+            // 上游 GridColumnLayout 恒传 disableGutters=true，间距完全由 column-layout 的 .grid 样式控制，
+            // 避免与 Grid 自身 gutter 叠加导致外边缘错位。
+            disableGutters: true,
             gridDefinition: definition,
           },
           slots
