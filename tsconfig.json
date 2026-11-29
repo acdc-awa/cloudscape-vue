@@ -21,6 +21,7 @@
       "@acdc-awa/cloudscape-vue": ["src/index.ts"],
       "@acdc-awa/cloudscape-vue/board": ["src/board/index.ts"],
       "@acdc-awa/cloudscape-vue/chart": ["src/chart/index.ts"],
+      "@acdc-awa/cloudscape-vue/code-editor": ["src/code-editor/index.ts"],
       "@acdc-awa/cloudscape-vue/styles.css": ["src/styles.ts"]
     }
   },

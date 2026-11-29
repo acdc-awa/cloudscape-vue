@@ -9,6 +9,7 @@ export default defineConfig({
     alias: {
       '@acdc-awa/cloudscape-vue/board': fileURLToPath(new URL('./src/board/index.ts', import.meta.url)),
       '@acdc-awa/cloudscape-vue/chart': fileURLToPath(new URL('./src/chart/index.ts', import.meta.url)),
+      '@acdc-awa/cloudscape-vue/code-editor': fileURLToPath(new URL('./src/code-editor/index.ts', import.meta.url)),
       '@acdc-awa/cloudscape-vue/styles.css': fileURLToPath(new URL('./src/styles.ts', import.meta.url)),
       '@acdc-awa/cloudscape-vue': fileURLToPath(new URL('./src/index.ts', import.meta.url)),
     },

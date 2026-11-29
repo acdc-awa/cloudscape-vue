@@ -34,12 +34,13 @@ export default defineConfig({
         index: resolve(__dirname, 'src/index.ts'),
         'board/index': resolve(__dirname, 'src/board/index.ts'),
         'chart/index': resolve(__dirname, 'src/chart/index.ts'),
+        'code-editor/index': resolve(__dirname, 'src/code-editor/index.ts'),
       },
       formats: ['es'],
       fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
-      external: ['vue'],
+      external: ['vue', 'codemirror', /^@codemirror\//, /^@lezer\//],
       output: {
         assetFileNames: (assetInfo) => {
           if (assetInfo.names?.some((n) => n.endsWith('.css'))) {

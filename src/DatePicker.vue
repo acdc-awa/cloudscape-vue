@@ -1,33 +1,61 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import Button from './Button.vue'
+import Icon from './Icon.vue'
 import Input from './Input.vue'
+import {
+  addMonths,
+  formatWithTokens,
+  getMonthCalendarGrid,
+  getWeekdayHeaders,
+  isSameDay,
+  isSameMonth,
+  pad2,
+  parseDateValue,
+  toDisplayDateTime,
+  toIsoDate,
+  toIsoMonth,
+} from './date-utils'
 
-// 过渡方案：用 Cloudscape Input 承载原生 date / datetime-local。
-// 外观与官方输入框一致；日历面板尚未移植（后续批次可替换为官方 DatePicker 日历）。
+export type DatePickerType = 'date' | 'datetime' | 'month'
+export type DatePickerGranularity = 'day' | 'month'
+
 const props = withDefaults(
   defineProps<{
     modelValue?: string | Date | null
-    type?: 'date' | 'datetime' | 'datetimerange'
+    type?: DatePickerType
+    granularity?: DatePickerGranularity
+    showTime?: boolean
     valueFormat?: string
     format?: string
     placeholder?: string
     disabled?: boolean
+    readOnly?: boolean
     clearable?: boolean
+    invalid?: boolean
     ariaLabel?: string
+    startOfWeek?: number
     style?: string | Record<string, string>
     disabledDate?: (date: Date) => boolean
+    isDateEnabled?: (date: Date) => boolean
   }>(),
   {
     modelValue: undefined,
     type: 'date',
+    granularity: undefined,
+    showTime: false,
     valueFormat: undefined,
     format: undefined,
     placeholder: undefined,
     disabled: false,
+    readOnly: false,
     clearable: true,
+    invalid: false,
     ariaLabel: undefined,
+    startOfWeek: 1,
     style: undefined,
     disabledDate: undefined,
+    isDateEnabled: undefined,
   }
 )
 
@@ -36,170 +64,684 @@ const emit = defineEmits<{
   (e: 'change', value: string | null): void
 }>()
 
-const pad = (value: number) => String(value).padStart(2, '0')
+const isMonthMode = computed(() => props.granularity === 'month' || props.type === 'month')
+const withTime = computed(() => !isMonthMode.value && (props.showTime || props.type === 'datetime'))
 
-function toDate(value: string | Date | null | undefined): Date | null {
-  if (!value) return null
-  const date = value instanceof Date ? value : new Date(value)
-  return Number.isNaN(date.getTime()) ? null : date
-}
+const parsedValue = computed(() => parseDateValue(props.modelValue))
 
-function formatWithTokens(date: Date, format: string): string {
-  const offset = -date.getTimezoneOffset()
-  const sign = offset >= 0 ? '+' : '-'
-  const offsetHours = pad(Math.floor(Math.abs(offset) / 60))
-  const offsetMinutes = pad(Math.abs(offset) % 60)
-  return format
-    .replace(/YYYY/g, String(date.getFullYear()))
-    .replace(/MM/g, pad(date.getMonth() + 1))
-    .replace(/DD/g, pad(date.getDate()))
-    .replace(/HH/g, pad(date.getHours()))
-    .replace(/mm/g, pad(date.getMinutes()))
-    .replace(/ss/g, pad(date.getSeconds()))
-    .replace(/Z/g, `${sign}${offsetHours}:${offsetMinutes}`)
-}
-
-const nativeType = computed(() => (props.type === 'date' ? 'date' : 'datetime-local'))
-
-const nativeValue = computed(() => {
-  const date = toDate(props.modelValue)
-  if (!date) return ''
-  if (props.type === 'date') {
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-  }
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours()
-  )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+const displayText = computed(() => {
+  const dt = parsedValue.value
+  if (!dt) return ''
+  if (props.format) return formatWithTokens(dt, props.format)
+  if (isMonthMode.value) return toIsoMonth(dt)
+  if (withTime.value) return toDisplayDateTime(dt)
+  return toIsoDate(dt)
 })
 
 const effectivePlaceholder = computed(() => {
   if (props.placeholder) return props.placeholder
-  return props.type === 'date' ? '选择日期' : '选择日期时间'
+  if (isMonthMode.value) return 'YYYY-MM'
+  if (withTime.value) return 'YYYY-MM-DD HH:mm:ss'
+  return 'YYYY-MM-DD'
 })
 
-/**
- * 原生 input 无法按日期逐格禁用，只能把 disabledDate 收窄成 min/max。
- * 做法是从今天出发，往两个方向找「第一个被禁的日期」，再取它内侧的那一天
- * 作为边界：往前找到 d 被禁 ⇒ 下界 = d+1；往后找到 d 被禁 ⇒ 上界 = d-1。
- * 这覆盖两类实际用法（只禁未来 / 只禁过去）；整段方向都未被禁则不加该侧边界。
- * 若今天本身就被禁，说明谓词不是区间型，退化为不加边界，交给业务校验兜底。
- */
-const dateRangeBounds = computed(() => {
-  if (!props.disabledDate || props.type !== 'date') return { min: undefined, max: undefined }
-  const probe = props.disabledDate
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  if (probe(today)) return { min: undefined, max: undefined }
+const triggerRef = ref<HTMLElement | null>(null)
+const popoverRef = ref<HTMLElement | null>(null)
+const open = ref(false)
+const inputDraft = ref('')
+const isEditingInput = ref(false)
+const panelMode = ref<'days' | 'months'>('days')
 
-  const toInput = (d: Date) =>
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const now = new Date()
+const viewYear = ref(now.getFullYear())
+const viewMonth = ref(now.getMonth())
 
-  // 最多扫两年，避免病态谓词把页面拖死
-  const LIMIT = 730
-  let min: string | undefined
-  for (let i = 1; i <= LIMIT; i++) {
-    const d = new Date(today)
-    d.setDate(today.getDate() - i)
-    if (probe(d)) {
-      const bound = new Date(d)
-      bound.setDate(d.getDate() + 1)
-      min = toInput(bound)
-      break
+// 时间模式下的草稿日期与时分秒
+const draftDate = ref<Date | null>(null)
+const draftHour = ref('00')
+const draftMinute = ref('00')
+const draftSecond = ref('00')
+
+const popoverStyle = ref<Record<string, string>>({})
+
+watch(
+  displayText,
+  (val) => {
+    if (!isEditingInput.value) {
+      inputDraft.value = val
     }
-  }
-  let max: string | undefined
-  for (let i = 1; i <= LIMIT; i++) {
-    const d = new Date(today)
-    d.setDate(today.getDate() + i)
-    if (probe(d)) {
-      const bound = new Date(d)
-      bound.setDate(d.getDate() - 1)
-      max = toInput(bound)
-      break
-    }
-  }
-  return { min, max }
-})
+  },
+  { immediate: true }
+)
 
-function onUpdate(raw: string) {
-  if (!raw) {
+const weekdays = computed(() => getWeekdayHeaders(props.startOfWeek))
+const calendarCells = computed(() =>
+  getMonthCalendarGrid(viewYear.value, viewMonth.value, props.startOfWeek)
+)
+
+const MONTHS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']
+
+function isDateDisabled(date: Date): boolean {
+  if (props.disabledDate && props.disabledDate(date)) return true
+  if (props.isDateEnabled && !props.isDateEnabled(date)) return true
+  return false
+}
+
+function serializeDate(date: Date): string {
+  if (isMonthMode.value) {
+    return props.valueFormat ? formatWithTokens(date, props.valueFormat) : toIsoMonth(date)
+  }
+  if (!withTime.value) {
+    return props.valueFormat ? formatWithTokens(date, props.valueFormat) : toIsoDate(date)
+  }
+  return formatWithTokens(date, props.valueFormat ?? 'YYYY-MM-DDTHH:mm:ssZ')
+}
+
+function emitValue(date: Date | null) {
+  if (!date) {
     emit('update:modelValue', null)
     emit('change', null)
     return
   }
-  // 键盘输入可绕过原生 min/max，这里再挡一次，避免把越界日期送进业务逻辑。
-  if (props.disabledDate) {
-    const picked = new Date(raw)
-    if (!Number.isNaN(picked.getTime()) && props.disabledDate(picked)) return
-  }
-  const date = new Date(raw)
-  if (Number.isNaN(date.getTime())) return
-  let output: string
-  if (props.type === 'date') {
-    output = props.valueFormat
-      ? formatWithTokens(date, props.valueFormat)
-      : `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-  } else {
-    output = formatWithTokens(date, props.valueFormat ?? 'YYYY-MM-DDTHH:mm:ssZ')
-  }
-  emit('update:modelValue', output)
-  emit('change', output)
+  const serialized = serializeDate(date)
+  emit('update:modelValue', serialized)
+  emit('change', serialized)
 }
+
+function syncDraftFromValue() {
+  const base = parsedValue.value
+  const anchor = base ?? new Date()
+  viewYear.value = anchor.getFullYear()
+  viewMonth.value = anchor.getMonth()
+  panelMode.value = isMonthMode.value ? 'months' : 'days'
+  if (base) {
+    draftDate.value = new Date(base.getTime())
+    draftHour.value = pad2(base.getHours())
+    draftMinute.value = pad2(base.getMinutes())
+    draftSecond.value = pad2(base.getSeconds())
+  } else {
+    draftDate.value = null
+    draftHour.value = '00'
+    draftMinute.value = '00'
+    draftSecond.value = '00'
+  }
+}
+
+function updatePosition() {
+  const el = triggerRef.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  const panelHeight = withTime.value ? 372 : 324
+  const panelWidth = 280
+  const spaceBelow = window.innerHeight - rect.bottom
+  const openAbove = spaceBelow < panelHeight && rect.top > panelHeight
+  const top = openAbove ? Math.max(8, rect.top - panelHeight - 4) : rect.bottom + 4
+  const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - panelWidth - 8))
+  popoverStyle.value = {
+    position: 'fixed',
+    top: `${top}px`,
+    left: `${left}px`,
+    zIndex: '2100',
+  }
+}
+
+function openCalendar() {
+  if (props.disabled || props.readOnly) return
+  syncDraftFromValue()
+  open.value = true
+  nextTick(updatePosition)
+}
+
+function closeCalendar() {
+  open.value = false
+}
+
+function toggleCalendar() {
+  if (open.value) closeCalendar()
+  else openCalendar()
+}
+
+function prevMonth() {
+  if (panelMode.value === 'months') {
+    viewYear.value -= 1
+    return
+  }
+  const next = addMonths(viewYear.value, viewMonth.value, -1)
+  viewYear.value = next.year
+  viewMonth.value = next.month
+}
+
+function nextMonth() {
+  if (panelMode.value === 'months') {
+    viewYear.value += 1
+    return
+  }
+  const next = addMonths(viewYear.value, viewMonth.value, 1)
+  viewYear.value = next.year
+  viewMonth.value = next.month
+}
+
+function onSelectDay(cellDate: Date) {
+  if (isDateDisabled(cellDate)) return
+  if (!withTime.value) {
+    emitValue(cellDate)
+    closeCalendar()
+    return
+  }
+  const h = clampInt(draftHour.value, 0, 23)
+  const m = clampInt(draftMinute.value, 0, 59)
+  const s = clampInt(draftSecond.value, 0, 59)
+  draftDate.value = new Date(
+    cellDate.getFullYear(),
+    cellDate.getMonth(),
+    cellDate.getDate(),
+    h,
+    m,
+    s,
+    0
+  )
+  viewYear.value = cellDate.getFullYear()
+  viewMonth.value = cellDate.getMonth()
+}
+
+function onSelectMonth(monthIdx: number) {
+  const dt = new Date(viewYear.value, monthIdx, 1)
+  if (isMonthMode.value) {
+    if (isDateDisabled(dt)) return
+    emitValue(dt)
+    closeCalendar()
+    return
+  }
+  viewMonth.value = monthIdx
+  panelMode.value = 'days'
+}
+
+function onSelectToday() {
+  const today = new Date()
+  if (isDateDisabled(today)) return
+  if (isMonthMode.value) {
+    emitValue(new Date(today.getFullYear(), today.getMonth(), 1))
+    closeCalendar()
+    return
+  }
+  if (!withTime.value) {
+    emitValue(new Date(today.getFullYear(), today.getMonth(), today.getDate()))
+    closeCalendar()
+    return
+  }
+  draftDate.value = today
+  viewYear.value = today.getFullYear()
+  viewMonth.value = today.getMonth()
+  draftHour.value = pad2(today.getHours())
+  draftMinute.value = pad2(today.getMinutes())
+  draftSecond.value = pad2(today.getSeconds())
+}
+
+function clampInt(raw: string, min: number, max: number): number {
+  const n = Number.parseInt(raw, 10)
+  if (!Number.isFinite(n)) return min
+  return Math.min(max, Math.max(min, n))
+}
+
+function onConfirmDateTime() {
+  const base = draftDate.value ?? new Date()
+  const dt = new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate(),
+    clampInt(draftHour.value, 0, 23),
+    clampInt(draftMinute.value, 0, 59),
+    clampInt(draftSecond.value, 0, 59),
+    0
+  )
+  if (isDateDisabled(dt)) return
+  emitValue(dt)
+  closeCalendar()
+}
+
+function onInputUpdate(raw: string) {
+  inputDraft.value = raw
+  if (!raw.trim()) {
+    emitValue(null)
+    return
+  }
+  const parsed = parseDateValue(raw)
+  if (parsed && !isDateDisabled(parsed)) {
+    emitValue(parsed)
+    viewYear.value = parsed.getFullYear()
+    viewMonth.value = parsed.getMonth()
+    draftDate.value = parsed
+  }
+}
+
+function onInputFocus() {
+  isEditingInput.value = true
+}
+
+function onInputBlur() {
+  isEditingInput.value = false
+  inputDraft.value = displayText.value
+}
+
+function handleDocumentPointerDown(e: MouseEvent) {
+  if (!open.value) return
+  const target = e.target as Node | null
+  if (!target) return
+  if (triggerRef.value?.contains(target) || popoverRef.value?.contains(target)) return
+  closeCalendar()
+}
+
+function handleDocumentKeydown(e: KeyboardEvent) {
+  if (open.value && e.key === 'Escape') {
+    closeCalendar()
+  }
+}
+
+function handleViewportChange() {
+  if (open.value) updatePosition()
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', handleDocumentPointerDown)
+  document.addEventListener('keydown', handleDocumentKeydown)
+  window.addEventListener('resize', handleViewportChange)
+  window.addEventListener('scroll', handleViewportChange, true)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', handleDocumentPointerDown)
+  document.removeEventListener('keydown', handleDocumentKeydown)
+  window.removeEventListener('resize', handleViewportChange)
+  window.removeEventListener('scroll', handleViewportChange, true)
+})
+
+const activeSelectedDate = computed(() => (withTime.value ? draftDate.value : parsedValue.value))
 </script>
 
 <template>
-  <div class="cs-date-picker-wrap" :class="{ 'is-empty': !nativeValue }" :style="style">
-    <Input
-      :type="nativeType"
-      :model-value="nativeValue"
-      :disabled="disabled"
-      :clearable="clearable"
-      :step="type === 'date' ? undefined : 1"
-      :min="dateRangeBounds.min"
-      :max="dateRangeBounds.max"
-      :aria-label="ariaLabel"
-      @update:model-value="onUpdate"
-    />
-    <span v-if="!nativeValue" class="cs-date-picker-placeholder">{{ effectivePlaceholder }}</span>
+  <div ref="triggerRef" class="cs-date-picker-root" :style="style">
+    <div class="cs-date-picker-input-wrap">
+      <Input
+        :model-value="inputDraft"
+        :placeholder="effectivePlaceholder"
+        :disabled="disabled"
+        :readonly="readOnly"
+        :clearable="clearable && !readOnly"
+        :invalid="invalid"
+        :aria-label="ariaLabel"
+        @update:model-value="onInputUpdate"
+        @focus="onInputFocus"
+        @blur="onInputBlur"
+      />
+    </div>
+    <Button
+      type="button"
+      variant="normal"
+      class="cs-date-picker-open-btn"
+      :disabled="disabled || readOnly"
+      :aria-label="open ? '关闭日历' : '打开日历'"
+      :aria-expanded="open"
+      @click="toggleCalendar"
+    >
+      <Icon name="calendar" />
+    </Button>
+
+    <Teleport to="body">
+      <div
+        v-if="open"
+        ref="popoverRef"
+        class="cs-date-picker-popover"
+        :style="popoverStyle"
+        role="dialog"
+        aria-label="选择日期"
+      >
+        <div class="cs-cal-header">
+          <button
+            type="button"
+            class="cs-cal-nav-btn"
+            :aria-label="panelMode === 'months' ? '上一年' : '上一月'"
+            @click="prevMonth"
+          >
+            <Icon name="angle-left" />
+          </button>
+          <button
+            type="button"
+            class="cs-cal-title-btn"
+            @click="panelMode = panelMode === 'days' ? 'months' : 'days'"
+          >
+            {{ panelMode === 'months' ? `${viewYear} 年` : `${viewYear} 年 ${viewMonth + 1} 月` }}
+          </button>
+          <button
+            type="button"
+            class="cs-cal-nav-btn"
+            :aria-label="panelMode === 'months' ? '下一年' : '下一月'"
+            @click="nextMonth"
+          >
+            <Icon name="angle-right" />
+          </button>
+        </div>
+
+        <div v-if="panelMode === 'days'" class="cs-cal-grid-wrap">
+          <div class="cs-cal-weekdays">
+            <span v-for="w in weekdays" :key="w" class="cs-cal-weekday">{{ w }}</span>
+          </div>
+          <div class="cs-cal-days">
+            <button
+              v-for="cell in calendarCells"
+              :key="cell.key"
+              type="button"
+              class="cs-cal-day"
+              :class="{
+                'is-outside': !cell.inCurrentMonth,
+                'is-today': cell.isToday,
+                'is-selected': isSameDay(cell.date, activeSelectedDate),
+                'is-disabled': isDateDisabled(cell.date),
+              }"
+              :disabled="isDateDisabled(cell.date)"
+              :aria-pressed="isSameDay(cell.date, activeSelectedDate)"
+              @click="onSelectDay(cell.date)"
+            >
+              {{ cell.day }}
+            </button>
+          </div>
+        </div>
+
+        <div v-else class="cs-cal-months">
+          <button
+            v-for="(label, idx) in MONTHS"
+            :key="label"
+            type="button"
+            class="cs-cal-month"
+            :class="{
+              'is-selected':
+                parsedValue !== null &&
+                isSameMonth(new Date(viewYear, idx, 1), parsedValue),
+              'is-disabled': isMonthMode && isDateDisabled(new Date(viewYear, idx, 1)),
+            }"
+            :disabled="isMonthMode && isDateDisabled(new Date(viewYear, idx, 1))"
+            @click="onSelectMonth(idx)"
+          >
+            {{ label }}
+          </button>
+        </div>
+
+        <div v-if="withTime" class="cs-cal-time-row">
+          <span class="cs-cal-time-label">时间</span>
+          <div class="cs-cal-time-inputs">
+            <input
+              v-model="draftHour"
+              type="text"
+              inputmode="numeric"
+              maxlength="2"
+              class="cs-cal-time-input"
+              aria-label="小时"
+            />
+            <span>:</span>
+            <input
+              v-model="draftMinute"
+              type="text"
+              inputmode="numeric"
+              maxlength="2"
+              class="cs-cal-time-input"
+              aria-label="分钟"
+            />
+            <span>:</span>
+            <input
+              v-model="draftSecond"
+              type="text"
+              inputmode="numeric"
+              maxlength="2"
+              class="cs-cal-time-input"
+              aria-label="秒"
+            />
+          </div>
+        </div>
+
+        <div class="cs-cal-footer">
+          <button type="button" class="cs-cal-link-btn" @click="onSelectToday">
+            {{ withTime ? '此刻' : isMonthMode ? '本月' : '今天' }}
+          </button>
+          <div v-if="withTime" class="cs-cal-footer-actions">
+            <Button type="button" variant="link" @click="closeCalendar">取消</Button>
+            <Button type="button" variant="primary" @click="onConfirmDateTime">确定</Button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
-.cs-date-picker-wrap {
-  position: relative;
+.cs-date-picker-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   inline-size: 100%;
+  min-inline-size: 0;
 }
 
-/* 原生 date/datetime-local 会忽略 placeholder，这里用覆盖层统一成 Cloudscape 输入框观感；
-   聚焦后恢复原生分段文本，保证仍可正常编辑。
-   两个坑：
-   1) vendor 的 input 颜色规则带 :not(#\9) 的 id 级特异性，scoped 的 color 压不过它，
-      空值时原生 yyyy/mm/dd 会一直露出来和覆盖层重叠；-webkit-text-fill-color 优先级更高
-      且 vendor 未使用，用它把分段文本藏掉（日历图标是图片，不受影响）。
-   2) Chromium 的日期输入把焦点交给内部 shadow 编辑器，宿主 input 自身不匹配 :focus，
-      只有祖先的 :focus-within 能感知，所以这里一律用 :focus-within 判断。 */
-.cs-date-picker-wrap.is-empty:not(:focus-within) :deep(input) {
-  -webkit-text-fill-color: transparent;
-  color: transparent;
+.cs-date-picker-input-wrap {
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
 
-.cs-date-picker-wrap.is-empty:not(:focus-within) :deep(input::-webkit-datetime-edit) {
-  -webkit-text-fill-color: transparent;
-  color: transparent;
+.cs-date-picker-open-btn {
+  flex-shrink: 0;
+  padding-inline: 10px !important;
 }
 
-.cs-date-picker-placeholder {
-  position: absolute;
-  inset-inline-start: 12px;
-  inset-block-start: 50%;
-  transform: translateY(-50%);
+.cs-date-picker-popover {
+  inline-size: 280px;
+  padding: 12px;
+  background: var(--color-background-container-content-mjfil9, #ffffff);
+  color: var(--color-text-body-default-b2us04, #0f141a);
+  border: 1px solid var(--color-border-divider-default-diwd4w, #c6c6cd);
+  border-radius: var(--border-radius-dropdown-azs8zp, 8px);
+  box-shadow: var(--shadow-dropdown-ogwesf, 0 4px 20px rgba(0, 28, 36, 0.16));
+  font-family: var(--font-family-base-c9u5cr, 'Open Sans', sans-serif);
+  font-size: 13px;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.cs-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: 10px;
+}
+
+.cs-cal-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-interactive-default-pauydh, #424650);
+  cursor: pointer;
+}
+
+.cs-cal-nav-btn:hover {
+  color: var(--color-text-interactive-hover-zj1911, #0f141a);
+  background: var(--color-background-dropdown-item-hover-pvfsrg, #f3f3f7);
+}
+
+.cs-cal-title-btn {
+  border: none;
+  background: transparent;
+  color: var(--color-text-body-default-b2us04, #0f141a);
   font-size: 14px;
-  color: var(--color-text-form-default-8bb22s, #687078);
-  pointer-events: none;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
 }
 
-/* 聚焦时原生分段文本（yy/mm/dd）会重新显形，覆盖层必须同时让位，否则两段字叠在一起 */
-.cs-date-picker-wrap:focus-within .cs-date-picker-placeholder {
-  display: none;
+.cs-cal-title-btn:hover {
+  background: var(--color-background-dropdown-item-hover-pvfsrg, #f3f3f7);
+}
+
+.cs-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-block-end: 4px;
+  text-align: center;
+}
+
+.cs-cal-weekday {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-body-secondary-66ygbb, #5f6b7a);
+  padding-block: 4px;
+}
+
+.cs-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.cs-cal-day {
+  block-size: 32px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-body-default-b2us04, #0f141a);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cs-cal-day:hover:not(:disabled) {
+  background: var(--color-background-dropdown-item-hover-pvfsrg, #f3f3f7);
+}
+
+.cs-cal-day.is-outside {
+  color: var(--color-text-interactive-disabled-tuxgxq, #9ba7b6);
+}
+
+.cs-cal-day.is-today:not(.is-selected) {
+  border-color: var(--color-border-item-selected-7104rh, #006ce0);
+  font-weight: 700;
+}
+
+.cs-cal-day.is-selected {
+  background: var(--color-border-item-selected-7104rh, #006ce0);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.cs-cal-day.is-disabled {
+  color: var(--color-text-interactive-disabled-tuxgxq, #b4b4bb);
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cs-cal-months {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding-block: 6px;
+}
+
+.cs-cal-month {
+  block-size: 36px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-body-default-b2us04, #0f141a);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.cs-cal-month:hover:not(:disabled) {
+  background: var(--color-background-dropdown-item-hover-pvfsrg, #f3f3f7);
+}
+
+.cs-cal-month.is-selected {
+  background: var(--color-border-item-selected-7104rh, #006ce0);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.cs-cal-month.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cs-cal-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: 10px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--color-border-divider-default-diwd4w, #e9ebed);
+}
+
+.cs-cal-time-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-body-secondary-66ygbb, #5f6b7a);
+}
+
+.cs-cal-time-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cs-cal-time-input {
+  inline-size: 38px;
+  block-size: 28px;
+  text-align: center;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--color-text-body-default-b2us04, #0f141a);
+  background: var(--color-background-input-default-1u0v1p, #ffffff);
+  border: 1px solid var(--color-border-input-default-jtkw9d, #7d8998);
+  border-radius: 6px;
+  outline: none;
+}
+
+.cs-cal-time-input:focus {
+  border-color: var(--color-border-input-focused-ppoq5z, #006ce0);
+  box-shadow: 0 0 0 1px var(--color-border-input-focused-ppoq5z, #006ce0);
+}
+
+.cs-cal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: 10px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--color-border-divider-default-diwd4w, #e9ebed);
+}
+
+.cs-cal-link-btn {
+  border: none;
+  background: transparent;
+  color: var(--color-text-link-default-qabnuk, #006ce0);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cs-cal-link-btn:hover {
+  text-decoration: underline;
+}
+
+.cs-cal-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 </style>

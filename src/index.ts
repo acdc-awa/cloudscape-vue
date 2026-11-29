@@ -69,6 +69,16 @@ export { default as CsInputNumber } from './InputNumber.vue'
 export { default as CsSelect } from './Select.vue'
 export { default as CsOption } from './Option.vue'
 export { default as CsDatePicker } from './DatePicker.vue'
+export type { DatePickerType, DatePickerGranularity } from './DatePicker.vue'
+export { default as CsDateRangePicker } from './DateRangePicker.vue'
+export type { DateRangeValue, DateRangePreset } from './DateRangePicker.vue'
+export { default as CsFileUpload } from './FileUpload.vue'
+export type {
+  FileUploadDropzoneMode,
+  FileUploadTokenAlignment,
+  FileUploadButtonVariant,
+  FileUploadI18nStrings,
+} from './FileUpload.vue'
 export { default as CsCheckbox } from './Checkbox.vue'
 export { default as CsCheckboxGroup } from './CheckboxGroup.vue'
 export { default as CsLink } from './Link.vue'
@@ -76,6 +86,13 @@ export { default as CsRadioGroup } from './RadioGroup.vue'
 export { default as CsRadio } from './Radio.vue'
 export { default as CsToggle } from './Toggle.vue'
 export { default as CsPagination } from './Pagination.vue'
+export type {
+  PaginationPagesVariant,
+  PaginationChangeDetail,
+  PaginationPageClickDetail,
+  PaginationAriaLabels,
+  PaginationI18nStrings,
+} from './Pagination.vue'
 export { default as CsModal } from './Modal.vue'
 export { default as CsDrawer } from './Drawer.vue'
 export { default as CsPopover } from './Popover.vue'

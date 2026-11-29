@@ -1,142 +1,205 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
-import Select from './Select.vue'
 import { CS } from './classes'
 import { cx } from './utils'
 
+export type PaginationPagesVariant = 'normal' | 'compact'
+
+export interface PaginationChangeDetail {
+  currentPageIndex: number
+}
+
+export interface PaginationPageClickDetail {
+  requestedPageAvailable: boolean
+  requestedPageIndex: number
+}
+
+export interface PaginationAriaLabels {
+  paginationLabel?: string
+  previousPageLabel?: string
+  nextPageLabel?: string
+  pageLabel?: (pageNumber: number) => string
+  jumpToPageInputLabel?: string
+}
+
+export interface PaginationI18nStrings {
+  pagesCompactText?: (options: { currentPage: number; pagesCount: number; openEnd: boolean }) => string
+  jumpToPageError?: string
+}
+
 const props = withDefaults(
   defineProps<{
-    currentPage?: number
-    pageSize?: number
-    total?: number
-    pageSizes?: number[]
-    layout?: string
+    currentPageIndex?: number
+    pagesCount?: number
+    openEnd?: boolean
+    pagesVariant?: PaginationPagesVariant
     disabled?: boolean
-    small?: boolean
-    background?: boolean
-    simple?: boolean
+    jumpToPage?: boolean | { placeholder?: string }
+    ariaLabels?: PaginationAriaLabels
+    i18nStrings?: PaginationI18nStrings
   }>(),
   {
-    currentPage: 1,
-    pageSize: 20,
-    total: 0,
-    pageSizes: () => [10, 20, 50],
-    layout: 'prev, pager, next',
+    currentPageIndex: 1,
+    pagesCount: 1,
+    openEnd: false,
+    pagesVariant: 'normal',
     disabled: false,
-    small: false,
-    background: false,
-    simple: false,
+    jumpToPage: false,
+    ariaLabels: undefined,
+    i18nStrings: undefined,
   }
 )
 
 const emit = defineEmits<{
-  (e: 'update:currentPage', value: number): void
-  (e: 'update:pageSize', value: number): void
-  (e: 'current-change', value: number): void
-  (e: 'size-change', value: number): void
-  (e: 'change', page: number, size: number): void
+  (e: 'update:currentPageIndex', value: number): void
+  (e: 'change', detail: PaginationChangeDetail): void
+  (e: 'previous-page-click', detail: PaginationPageClickDetail): void
+  (e: 'next-page-click', detail: PaginationPageClickDetail): void
 }>()
 
-const pagesCount = computed(() => Math.max(1, Math.ceil(props.total / Math.max(1, props.pageSize))))
-const current = computed(() => Math.min(Math.max(1, props.currentPage), pagesCount.value))
-const layoutParts = computed(() => props.layout.split(',').map((part) => part.trim()))
+const safePagesCount = computed(() => Math.max(1, Math.floor(props.pagesCount || 1)))
+const current = computed(() =>
+  Math.min(Math.max(1, Math.floor(props.currentPageIndex || 1)), safePagesCount.value)
+)
 
-type PageEntry = number | 'left-dots' | 'right-dots'
+type PageEntry = number | 'left-dots' | 'right-dots' | 'open-end-dots'
+
 const pages = computed<PageEntry[]>(() => {
-  const count = pagesCount.value
+  const count = safePagesCount.value
   const page = current.value
-  if (count <= 7) return Array.from({ length: count }, (_, index) => index + 1)
-  const result: PageEntry[] = [1]
-  const start = Math.max(2, Math.min(page - 2, count - 4))
-  const end = Math.min(count - 1, Math.max(page + 2, 5))
-  if (start > 2) result.push('left-dots')
-  for (let index = start; index <= end; index += 1) result.push(index)
-  if (end < count - 1) result.push('right-dots')
-  result.push(count)
+  const result: PageEntry[] = []
+
+  if (count <= 7) {
+    for (let i = 1; i <= count; i += 1) result.push(i)
+  } else {
+    result.push(1)
+    const start = Math.max(2, Math.min(page - 2, count - 4))
+    const end = Math.min(count - 1, Math.max(page + 2, 5))
+    if (start > 2) result.push('left-dots')
+    for (let i = start; i <= end; i += 1) result.push(i)
+    if (end < count - 1) result.push('right-dots')
+    result.push(count)
+  }
+
+  if (props.openEnd) {
+    result.push('open-end-dots')
+  }
   return result
 })
 
-const simplePages = computed<PageEntry[]>(() => {
-  const count = pagesCount.value
-  if (count <= 3) return Array.from({ length: count }, (_, index) => index + 1)
-  const start = Math.max(1, Math.min(current.value - 1, count - 2))
-  return [start, start + 1, start + 2]
+const compactText = computed(() => {
+  if (props.i18nStrings?.pagesCompactText) {
+    return props.i18nStrings.pagesCompactText({
+      currentPage: current.value,
+      pagesCount: safePagesCount.value,
+      openEnd: props.openEnd,
+    })
+  }
+  return `${current.value} / ${safePagesCount.value}${props.openEnd ? '+' : ''}`
 })
 
-const displayedPages = computed<PageEntry[]>(() => (props.simple ? simplePages.value : pages.value))
+const prevDisabled = computed(() => props.disabled || current.value <= 1)
+const nextDisabled = computed(() => props.disabled || (!props.openEnd && current.value >= safePagesCount.value))
 
-const sizeOptions = computed(() =>
-  props.pageSizes.map((size) => ({ label: `${size} 条/页`, value: size }))
-)
+const jumpInput = ref('')
+const jumpInvalid = ref(false)
 
-function goTo(page: number) {
+watch(current, () => {
+  jumpInvalid.value = false
+})
+
+function selectPage(page: number) {
   if (props.disabled) return
-  const next = Math.min(Math.max(1, page), pagesCount.value)
-  if (next === current.value) return
-  emit('update:currentPage', next)
-  emit('current-change', next)
-  emit('change', next, props.pageSize)
+  const clamped = Math.min(Math.max(1, page), safePagesCount.value)
+  if (clamped === current.value) return
+  emit('update:currentPageIndex', clamped)
+  emit('change', { currentPageIndex: clamped })
 }
 
-function onSizeChange(value: string | number | (string | number)[] | '') {
+function onPrevClick() {
+  if (prevDisabled.value) return
+  const target = current.value - 1
+  emit('previous-page-click', {
+    requestedPageAvailable: true,
+    requestedPageIndex: target,
+  })
+  selectPage(target)
+}
+
+function onNextClick() {
+  if (nextDisabled.value) return
+  const target = current.value + 1
+  const available = target <= safePagesCount.value
+  emit('next-page-click', {
+    requestedPageAvailable: available,
+    requestedPageIndex: target,
+  })
+  if (available) {
+    selectPage(target)
+  }
+}
+
+function onJumpSubmit() {
   if (props.disabled) return
-  const size = Number(Array.isArray(value) ? value[0] : value)
-  if (!Number.isFinite(size) || size <= 0) return
-  emit('update:pageSize', size)
-  emit('size-change', size)
-  emit('change', current.value, size)
+  const trimmed = jumpInput.value.trim()
+  if (!trimmed) {
+    jumpInvalid.value = false
+    return
+  }
+  const parsed = Number(trimmed)
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > safePagesCount.value) {
+    jumpInvalid.value = true
+    return
+  }
+  jumpInvalid.value = false
+  jumpInput.value = ''
+  selectPage(parsed)
+}
+
+const jumpPlaceholder = computed(() =>
+  typeof props.jumpToPage === 'object' && props.jumpToPage?.placeholder
+    ? props.jumpToPage.placeholder
+    : String(current.value)
+)
+
+function getPageAriaLabel(page: number) {
+  return props.ariaLabels?.pageLabel ? props.ariaLabels.pageLabel(page) : `第 ${page} 页`
 }
 </script>
 
 <template>
-  <div class="cs-pagination-wrapper">
-    <span v-if="layoutParts.includes('total')" class="cs-pagination-total">共 {{ total }} 条</span>
-    <div v-if="layoutParts.includes('sizes')" class="cs-pagination-sizes">
-      <Select :model-value="pageSize" :options="sizeOptions" @update:model-value="onSizeChange" />
-    </div>
-    <ul
-      :class="cx(CS.pagination.root, disabled && CS.pagination['root-disabled'])"
-      aria-label="分页"
-    >
-      <li v-if="simple" :class="CS.pagination['page-item']">
-        <button
-          type="button"
-          :class="
-            cx(
-              CS.pagination.button,
-              CS.pagination.arrow,
-              current <= 1 && CS.pagination['button-disabled']
-            )
-          "
-          aria-label="首页"
-          :aria-disabled="current <= 1 || undefined"
-          :disabled="current <= 1"
-          @click="goTo(1)"
-        >
-          <Icon name="angle-left-double" />
-        </button>
+  <ul
+    :class="cx(CS.pagination.root, disabled && CS.pagination['root-disabled'])"
+    :aria-label="ariaLabels?.paginationLabel || '分页'"
+  >
+    <li :class="CS.pagination['page-item']">
+      <button
+        type="button"
+        :class="
+          cx(
+            CS.pagination.button,
+            CS.pagination.arrow,
+            prevDisabled && CS.pagination['button-disabled']
+          )
+        "
+        :aria-label="ariaLabels?.previousPageLabel || '上一页'"
+        :aria-disabled="prevDisabled || undefined"
+        :disabled="prevDisabled"
+        @click="onPrevClick"
+      >
+        <Icon name="angle-left" />
+      </button>
+    </li>
+
+    <template v-if="pagesVariant === 'compact'">
+      <li :class="cx(CS.pagination['page-item'], CS.pagination['pages-compact'])">
+        {{ compactText }}
       </li>
-      <li :class="CS.pagination['page-item']">
-        <button
-          type="button"
-          :class="
-            cx(
-              CS.pagination.button,
-              CS.pagination.arrow,
-              current <= 1 && CS.pagination['button-disabled']
-            )
-          "
-          aria-label="上一页"
-          :aria-disabled="current <= 1 || undefined"
-          :disabled="current <= 1"
-          @click="goTo(current - 1)"
-        >
-          <Icon name="angle-left" />
-        </button>
-      </li>
-      <template v-for="entry in displayedPages" :key="entry">
-        <li v-if="typeof entry !== 'number'" :class="CS.pagination.dots">...</li>
+    </template>
+    <template v-else>
+      <template v-for="entry in pages" :key="entry">
+        <li v-if="typeof entry !== 'number'" :class="CS.pagination.dots" aria-hidden="true">...</li>
         <li v-else :class="CS.pagination['page-item']">
           <button
             type="button"
@@ -144,71 +207,88 @@ function onSizeChange(value: string | number | (string | number)[] | '') {
               cx(
                 CS.pagination.button,
                 CS.pagination['page-number'],
-                entry === current && CS.pagination['button-current']
+                entry === current && CS.pagination['button-current'],
+                disabled && CS.pagination['button-disabled']
               )
             "
-            :aria-current="entry === current"
-            :aria-label="`第 ${entry} 页`"
-            @click="goTo(entry)"
+            :aria-current="entry === current ? 'page' : undefined"
+            :aria-label="getPageAriaLabel(entry)"
+            :aria-disabled="disabled || undefined"
+            :disabled="disabled"
+            @click="selectPage(entry)"
           >
             {{ entry }}
           </button>
         </li>
       </template>
-      <li :class="CS.pagination['page-item']">
-        <button
-          type="button"
-          :class="
-            cx(
-              CS.pagination.button,
-              CS.pagination.arrow,
-              current >= pagesCount && CS.pagination['button-disabled']
-            )
-          "
-          aria-label="下一页"
-          :aria-disabled="current >= pagesCount || undefined"
-          :disabled="current >= pagesCount"
-          @click="goTo(current + 1)"
-        >
-          <Icon name="angle-right" />
-        </button>
-      </li>
-      <li v-if="simple" :class="CS.pagination['page-item']">
-        <button
-          type="button"
-          :class="
-            cx(
-              CS.pagination.button,
-              CS.pagination.arrow,
-              current >= pagesCount && CS.pagination['button-disabled']
-            )
-          "
-          aria-label="末页"
-          :aria-disabled="current >= pagesCount || undefined"
-          :disabled="current >= pagesCount"
-          @click="goTo(pagesCount)"
-        >
-          <Icon name="angle-right-double" />
-        </button>
-      </li>
-    </ul>
-  </div>
+    </template>
+
+    <li :class="CS.pagination['page-item']">
+      <button
+        type="button"
+        :class="
+          cx(
+            CS.pagination.button,
+            CS.pagination.arrow,
+            nextDisabled && CS.pagination['button-disabled']
+          )
+        "
+        :aria-label="ariaLabels?.nextPageLabel || '下一页'"
+        :aria-disabled="nextDisabled || undefined"
+        :disabled="nextDisabled"
+        @click="onNextClick"
+      >
+        <Icon name="angle-right" />
+      </button>
+    </li>
+
+    <li v-if="jumpToPage" :class="CS.pagination['jump-to-page']">
+      <input
+        v-model="jumpInput"
+        type="text"
+        inputmode="numeric"
+        class="cs-pagination-jump-input"
+        :class="[CS.pagination['jump-to-page-input'], { 'is-invalid': jumpInvalid }]"
+        :placeholder="jumpPlaceholder"
+        :disabled="disabled"
+        :aria-label="ariaLabels?.jumpToPageInputLabel || '跳转到指定页'"
+        :aria-invalid="jumpInvalid || undefined"
+        :title="jumpInvalid ? i18nStrings?.jumpToPageError || `请输入 1 - ${safePagesCount} 的页码` : undefined"
+        @keydown.enter.prevent="onJumpSubmit"
+        @blur="jumpInvalid = false"
+      />
+    </li>
+  </ul>
 </template>
 
 <style scoped>
-.cs-pagination-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.cs-pagination-total {
+.cs-pagination-jump-input {
+  inline-size: 56px;
+  block-size: 28px;
+  padding: 2px 8px;
   font-size: 13px;
-  color: var(--color-text-body-secondary-66ygbb, #5f6b7a);
+  font-family: inherit;
+  color: var(--color-text-body-default-b2us04, #0f141a);
+  background: var(--color-background-input-default-1u0v1p, #ffffff);
+  border: 1px solid var(--color-border-input-default-jtkw9d, #7d8998);
+  border-radius: var(--border-radius-input-k1q34z, 8px);
+  box-sizing: border-box;
+  outline: none;
+  text-align: center;
 }
 
-.cs-pagination-sizes {
-  inline-size: 120px;
+.cs-pagination-jump-input:focus {
+  border-color: var(--color-border-input-focused-ppoq5z, #006ce0);
+  box-shadow: 0 0 0 1px var(--color-border-input-focused-ppoq5z, #006ce0);
+}
+
+.cs-pagination-jump-input.is-invalid {
+  border-color: var(--color-border-status-error-nczvil, #d91515);
+  box-shadow: 0 0 0 1px var(--color-border-status-error-nczvil, #d91515);
+}
+
+.cs-pagination-jump-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>

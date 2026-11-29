@@ -8,11 +8,16 @@ import {
   CsButtonDropdown,
   CsColumnLayout,
   CsContainer,
+  CsDatePicker,
+  CsDateRangePicker,
+  CsFileUpload,
   CsFormField,
   CsHeader,
   CsInput,
   CsKeyValuePairs,
   CsModal,
+  CsPagination,
+  CsPaginationBar,
   CsSelect,
   CsSpaceBetween,
   CsStatusIndicator,
@@ -22,11 +27,13 @@ import {
   messageBox,
   toast,
   type ButtonDropdownItemClickDetail,
+  type DateRangeValue,
   type SelectOption,
   type TableColumn,
   type TabItem,
 } from '@acdc-awa/cloudscape-vue'
 import { CsBarChart, CsLineChart } from '@acdc-awa/cloudscape-vue/chart'
+import { CsCodeEditor } from '@acdc-awa/cloudscape-vue/code-editor'
 import { NODE_INSTANCES, REGIONAL_BAR_SERIES, TRAFFIC_LINE_SERIES } from '../data/demoData'
 
 const activeTabId = ref('controls')
@@ -34,7 +41,27 @@ const tabs: TabItem[] = [
   { id: 'controls', label: '表单与交互' },
   { id: 'data', label: '数据展示与反馈' },
   { id: 'charts', label: 'SVG 图表' },
+  { id: 'advanced', label: '日期 / 分页 / 上传 / 代码编辑器' },
 ]
+
+const demoDate = ref<string | null>('2026-11-29')
+const demoDateTime = ref<string | null>(null)
+const demoRange = ref<DateRangeValue | null>(null)
+const demoPage = ref(2)
+const demoBarPage = ref(1)
+const demoBarSize = ref(20)
+const demoFiles = ref<File[]>([])
+const demoDropzoneMode = ref<'auto' | 'always' | 'none'>('always')
+const demoCodeLang = ref('json')
+const demoCode = ref(`{
+  "inbounds": [
+    {
+      "tag": "vless-reality",
+      "port": 443,
+      "protocol": "vless"
+    }
+  ]
+}`)
 
 const serviceName = ref('xpanel-edge-gateway')
 const selectedRegion = ref<string>('ap-northeast-1')
@@ -186,7 +213,7 @@ function onDropdownCommand(detail: ButtonDropdownItemClickDetail) {
         </CsSpaceBetween>
       </template>
 
-      <template v-else>
+      <template v-else-if="activeTabId === 'charts'">
         <CsColumnLayout :columns="2">
           <CsContainer>
             <template #header>
@@ -213,6 +240,100 @@ function onDropdownCommand(detail: ButtonDropdownItemClickDetail) {
             />
           </CsContainer>
         </CsColumnLayout>
+      </template>
+
+      <template v-else>
+        <CsSpaceBetween size="l">
+          <CsContainer>
+            <template #header>
+              <CsHeader variant="h2" description="自绘 Cloudscape 日历、可选时间模式与轻量双月历区间选择器">
+                日期选择器与日期区间选择器
+              </CsHeader>
+            </template>
+            <CsColumnLayout :columns="3">
+              <CsFormField label="纯日期 (CsDatePicker)">
+                <CsDatePicker v-model="demoDate" />
+              </CsFormField>
+              <CsFormField label="日期时间 (type='datetime')">
+                <CsDatePicker v-model="demoDateTime" type="datetime" />
+              </CsFormField>
+              <CsFormField label="日期区间 (CsDateRangePicker)">
+                <CsDateRangePicker v-model="demoRange" />
+              </CsFormField>
+            </CsColumnLayout>
+          </CsContainer>
+
+          <CsContainer>
+            <template #header>
+              <CsHeader variant="h2" description="纯化对齐原版的 CsPagination 与组合底栏 CsPaginationBar">
+                分页组件
+              </CsHeader>
+            </template>
+            <CsSpaceBetween size="m">
+              <CsPagination v-model:current-page-index="demoPage" :pages-count="12" jump-to-page />
+              <CsPaginationBar
+                v-model:current-page="demoBarPage"
+                v-model:page-size="demoBarSize"
+                :total="186"
+                show-total
+                show-page-sizes
+                align="between"
+              />
+            </CsSpaceBetween>
+          </CsContainer>
+
+          <CsContainer>
+            <template #header>
+              <CsHeader variant="h2" description="单组件 CsFileUpload，支持 auto / always / none 拖拽模式与缩略图">
+                文件上传组件
+              </CsHeader>
+            </template>
+            <CsSpaceBetween size="m">
+              <CsFormField label="拖拽区模式">
+                <CsSelect
+                  v-model="demoDropzoneMode"
+                  :options="[
+                    { label: '常驻拖拽框 (always)', value: 'always' },
+                    { label: '拖入窗口自动展开 (auto)', value: 'auto' },
+                    { label: '仅按钮 (none)', value: 'none' },
+                  ]"
+                />
+              </CsFormField>
+              <CsFileUpload
+                v-model="demoFiles"
+                multiple
+                :dropzone="demoDropzoneMode"
+                show-file-size
+                show-file-last-modified
+                show-file-thumbnail
+                constraint-text="支持拖拽或点击选择任意文件"
+              />
+            </CsSpaceBetween>
+          </CsContainer>
+
+          <CsContainer>
+            <template #header>
+              <CsHeader variant="h2" description="基于 CodeMirror 6，支持多语言懒加载、Cloudscape 风格 Ctrl+F 搜索与状态栏">
+                代码编辑器 (@acdc-awa/cloudscape-vue/code-editor)
+              </CsHeader>
+            </template>
+            <CsSpaceBetween size="s">
+              <CsFormField label="语言">
+                <CsSelect
+                  v-model="demoCodeLang"
+                  :options="[
+                    { label: 'JSON', value: 'json' },
+                    { label: 'YAML', value: 'yaml' },
+                    { label: 'TypeScript', value: 'typescript' },
+                    { label: 'Go', value: 'go' },
+                    { label: 'Shell', value: 'shell' },
+                  ]"
+                />
+              </CsFormField>
+              <CsCodeEditor v-model="demoCode" :language="demoCodeLang" :height="260" />
+            </CsSpaceBetween>
+          </CsContainer>
+        </CsSpaceBetween>
       </template>
     </CsTabs>
 
