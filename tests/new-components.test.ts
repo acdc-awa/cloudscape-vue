@@ -152,4 +152,35 @@ describe('CsCodeEditor', () => {
     expect(wrapper.find('.cm-editor').exists()).toBe(true)
     wrapper.unmount()
   })
+
+  it('supports single-box edit/preview switching, toolbar slot, and hiding line numbers/status bar', async () => {
+    const wrapper = mount(CsCodeEditor, {
+      props: {
+        modelValue: '## Title',
+        language: 'markdown',
+        lineNumbers: false,
+        showStatusBar: false,
+        previewable: true,
+        height: 220,
+      },
+      slots: {
+        toolbar: '<button class="mock-tool">B</button>',
+        preview: '<div class="mock-preview">Rendered Title</div>',
+      },
+    })
+
+    expect(wrapper.classes()).toContain('no-line-numbers')
+    expect(wrapper.find('.cs-ce-status-bar').exists()).toBe(false)
+    expect(wrapper.find('.cs-ce-header').exists()).toBe(true)
+    expect(wrapper.find('.mock-tool').exists()).toBe(true)
+    expect(wrapper.find('.mock-preview').exists()).toBe(false)
+
+    const tabs = wrapper.findAll('.cs-ce-mode-tab')
+    expect(tabs).toHaveLength(2)
+    await tabs[1].trigger('click')
+
+    expect(wrapper.emitted('update:mode')?.[0]).toEqual(['preview'])
+    expect(wrapper.find('.mock-preview').exists()).toBe(true)
+    wrapper.unmount()
+  })
 })

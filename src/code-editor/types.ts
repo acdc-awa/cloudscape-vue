@@ -1,5 +1,7 @@
 import type { Extension } from '@codemirror/state'
 
+export type CodeEditorMode = 'edit' | 'preview'
+
 export type CodeEditorThemeMode = 'auto' | 'light' | 'dark'
 
 export interface CodeEditorPreferences {

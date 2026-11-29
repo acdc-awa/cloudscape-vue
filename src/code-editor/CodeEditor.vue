@@ -1,32 +1,37 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
 import { basicSetup } from 'codemirror'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, placeholder as cmPlaceholder } from '@codemirror/view'
-import { LanguageDescription, indentUnit } from '@codemirror/language'
-import { languages } from '@codemirror/language-data'
+import { indentUnit } from '@codemirror/language'
 import { linter as cmLinter, lintGutter, type Diagnostic } from '@codemirror/lint'
 import { openSearchPanel, search } from '@codemirror/search'
 import Button from '../Button.vue'
-import Checkbox from '../Checkbox.vue'
-import FormField from '../FormField.vue'
 import Icon from '../Icon.vue'
-import Modal from '../Modal.vue'
-import Select from '../Select.vue'
 import Spinner from '../Spinner.vue'
 import { createCloudscapeEditorTheme } from './theme'
 import type {
   CodeEditorDiagnostic,
   CodeEditorLinter,
-  CodeEditorPreferences,
-  CodeEditorThemeMode,
+  CodeEditorMode,
 } from './types'
+
+const LANGUAGE_LABELS: Record<string, string> = {
+  json: 'JSON',
+  yaml: 'YAML',
+  yml: 'YAML',
+  markdown: 'Markdown',
+  md: 'Markdown',
+  plaintext: 'Plain text',
+  text: 'Plain text',
+}
 
 const props = withDefaults(
   defineProps<{
     modelValue?: string
     language?: string
     languageLabel?: string
+    languageExtension?: Extension
     height?: number | string
     minHeight?: number
     resizable?: boolean
@@ -38,14 +43,21 @@ const props = withDefaults(
     lint?: boolean
     linter?: CodeEditorLinter
     extensions?: Extension[]
-    preferences?: Partial<CodeEditorPreferences>
+    wrapLines?: boolean
+    lineNumbers?: boolean
+    fontFamily?: 'mono' | 'sans'
     showStatusBar?: boolean
+    previewable?: boolean
+    mode?: CodeEditorMode
+    editTabLabel?: string
+    previewTabLabel?: string
     ariaLabel?: string
   }>(),
   {
     modelValue: '',
     language: 'plaintext',
     languageLabel: undefined,
+    languageExtension: undefined,
     height: 360,
     minHeight: 160,
     resizable: true,
@@ -57,21 +69,28 @@ const props = withDefaults(
     lint: true,
     linter: undefined,
     extensions: () => [],
-    preferences: undefined,
+    wrapLines: true,
+    lineNumbers: true,
+    fontFamily: 'mono',
     showStatusBar: true,
+    previewable: false,
+    mode: undefined,
+    editTabLabel: '编辑',
+    previewTabLabel: '预览',
     ariaLabel: '代码编辑器',
   }
 )
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
-  (e: 'update:preferences', prefs: CodeEditorPreferences): void
+  (e: 'update:mode', mode: CodeEditorMode): void
   (e: 'validate', diagnostics: CodeEditorDiagnostic[]): void
   (e: 'lint', errors: number, warnings: number): void
   (e: 'resize', height: number): void
   (e: 'recovery-click'): void
 }>()
 
+const slots = useSlots()
 const editorHostRef = ref<HTMLDivElement | null>(null)
 let view: EditorView | null = null
 let applyingExternal = false
@@ -87,27 +106,25 @@ const cursorRow = ref(1)
 const cursorCol = ref(1)
 const diagnostics = ref<CodeEditorDiagnostic[]>([])
 const paneTab = ref<'hidden' | 'error' | 'warning'>('hidden')
-const prefsModalOpen = ref(false)
 
-const internalPrefs = ref<CodeEditorPreferences>({
-  wrapLines: props.preferences?.wrapLines ?? true,
-  theme: props.preferences?.theme ?? 'auto',
-})
-
+// 编辑 / 预览单框切换
+const internalMode = ref<CodeEditorMode>(props.mode ?? 'edit')
 watch(
-  () => props.preferences,
+  () => props.mode,
   (next) => {
-    if (!next) return
-    internalPrefs.value = {
-      wrapLines: next.wrapLines ?? internalPrefs.value.wrapLines,
-      theme: next.theme ?? internalPrefs.value.theme,
-    }
-  },
-  { deep: true }
+    if (next) internalMode.value = next
+  }
 )
 
-const draftWrapLines = ref(true)
-const draftTheme = ref<CodeEditorThemeMode>('auto')
+const hasPreview = computed(() => props.previewable || Boolean(slots.preview))
+const hasHeader = computed(() => hasPreview.value || Boolean(slots.toolbar))
+const activeMode = computed<CodeEditorMode>(() => (hasPreview.value ? internalMode.value : 'edit'))
+
+function setMode(next: CodeEditorMode) {
+  if (internalMode.value === next) return
+  internalMode.value = next
+  emit('update:mode', next)
+}
 
 // 监听全局暗色类变化（html.dark / data-awsui-mode="dark"）
 const documentIsDark = ref(false)
@@ -118,12 +135,6 @@ function readDocumentDark(): boolean {
   const el = document.documentElement
   return el.classList.contains('dark') || el.getAttribute('data-awsui-mode') === 'dark'
 }
-
-const effectiveDark = computed(() => {
-  if (internalPrefs.value.theme === 'dark') return true
-  if (internalPrefs.value.theme === 'light') return false
-  return documentIsDark.value
-})
 
 // 高度管理
 function parseInitialHeight(h: number | string): number {
@@ -142,8 +153,8 @@ watch(
 
 const displayLanguageLabel = computed(() => {
   if (props.languageLabel) return props.languageLabel
-  const matched = LanguageDescription.matchLanguageName(languages, props.language, true)
-  return matched ? matched.name : props.language.toUpperCase()
+  const key = (props.language || '').trim().toLowerCase()
+  return LANGUAGE_LABELS[key] ?? (key ? key.toUpperCase() : 'Plain text')
 })
 
 const errorItems = computed(() => diagnostics.value.filter((d) => d.severity === 'error'))
@@ -215,26 +226,6 @@ function buildLintExtension(): Extension {
   return [sourceFn, lintGutter()]
 }
 
-async function loadLanguageExtension(lang: string): Promise<Extension> {
-  const normalized = (lang || '').trim().toLowerCase()
-  if (!normalized || normalized === 'plaintext' || normalized === 'text') return []
-  const desc = LanguageDescription.matchLanguageName(languages, normalized, true)
-  if (!desc) return []
-  try {
-    return await desc.load()
-  } catch {
-    return []
-  }
-}
-
-let langLoadSeq = 0
-async function applyLanguage(lang: string) {
-  const seq = ++langLoadSeq
-  const ext = await loadLanguageExtension(lang)
-  if (seq !== langLoadSeq || !view) return
-  view.dispatch({ effects: languageCompartment.reconfigure(ext) })
-}
-
 function createEditor() {
   if (!editorHostRef.value) return
   if (view) {
@@ -262,9 +253,9 @@ function createEditor() {
       search({ top: true }),
       props.placeholder ? cmPlaceholder(props.placeholder) : [],
       EditorView.contentAttributes.of({ 'aria-label': props.ariaLabel }),
-      languageCompartment.of([]),
-      themeCompartment.of(createCloudscapeEditorTheme(effectiveDark.value)),
-      wrapCompartment.of(internalPrefs.value.wrapLines ? EditorView.lineWrapping : []),
+      languageCompartment.of(props.languageExtension ?? []),
+      themeCompartment.of(createCloudscapeEditorTheme(documentIsDark.value, props.fontFamily)),
+      wrapCompartment.of(props.wrapLines ? EditorView.lineWrapping : []),
       readOnlyCompartment.of([
         EditorState.readOnly.of(props.readonly),
         EditorView.editable.of(!props.readonly),
@@ -279,8 +270,6 @@ function createEditor() {
     state,
     parent: editorHostRef.value,
   })
-
-  void applyLanguage(props.language)
 }
 
 watch(
@@ -299,21 +288,24 @@ watch(
 )
 
 watch(
-  () => props.language,
-  (lang) => {
-    void applyLanguage(lang)
+  () => props.languageExtension,
+  (ext) => {
+    if (!view) return
+    view.dispatch({
+      effects: languageCompartment.reconfigure(ext ?? []),
+    })
   }
 )
 
-watch(effectiveDark, (dark) => {
+watch([documentIsDark, () => props.fontFamily], ([dark, fontMode]) => {
   if (!view) return
   view.dispatch({
-    effects: themeCompartment.reconfigure(createCloudscapeEditorTheme(dark)),
+    effects: themeCompartment.reconfigure(createCloudscapeEditorTheme(dark, fontMode)),
   })
 })
 
 watch(
-  () => internalPrefs.value.wrapLines,
+  () => props.wrapLines,
   (wrap) => {
     if (!view) return
     view.dispatch({
@@ -374,24 +366,9 @@ function jumpToDiagnostic(item: CodeEditorDiagnostic) {
 
 function openSearch() {
   if (!view) return
+  if (activeMode.value !== 'edit') setMode('edit')
   openSearchPanel(view)
   view.focus()
-}
-
-function openPreferences() {
-  draftWrapLines.value = internalPrefs.value.wrapLines
-  draftTheme.value = internalPrefs.value.theme
-  prefsModalOpen.value = true
-}
-
-function savePreferences() {
-  const next: CodeEditorPreferences = {
-    wrapLines: draftWrapLines.value,
-    theme: draftTheme.value,
-  }
-  internalPrefs.value = next
-  emit('update:preferences', next)
-  prefsModalOpen.value = false
 }
 
 // 底部拖拽调高
@@ -412,12 +389,6 @@ function onResizeStart(e: MouseEvent) {
   window.addEventListener('mousemove', onMove)
   window.addEventListener('mouseup', onUp)
 }
-
-const themeOptions = [
-  { label: '跟随系统（默认）', value: 'auto' },
-  { label: '浅色主题', value: 'light' },
-  { label: '深色主题', value: 'dark' },
-]
 
 onMounted(() => {
   documentIsDark.value = readDocumentDark()
@@ -443,37 +414,100 @@ onBeforeUnmount(() => {
 defineExpose({
   focus: () => view?.focus(),
   openSearch,
+  setMode,
   getView: () => view,
 })
 </script>
 
 <template>
-  <div class="cs-code-editor" :class="{ 'is-dark': effectiveDark }">
-    <!-- 加载态 -->
-    <div v-if="loading" class="cs-ce-overlay" :style="{ height: `${editorHeightPx}px` }">
-      <Spinner />
-      <span>正在加载编辑器...</span>
+  <div
+    class="cs-code-editor"
+    :class="{
+      'is-dark': documentIsDark,
+      'no-line-numbers': !lineNumbers,
+      'font-sans': fontFamily === 'sans',
+    }"
+  >
+    <!-- 顶部栏：仿 GitHub Release 编辑 / 预览单框切换 + 工具栏插槽 -->
+    <div v-if="hasHeader" class="cs-ce-header">
+      <div v-if="hasPreview" class="cs-ce-mode-tabs" role="tablist" aria-label="编辑器视图切换">
+        <button
+          type="button"
+          role="tab"
+          class="cs-ce-mode-tab"
+          :class="{ 'is-active': activeMode === 'edit' }"
+          :aria-selected="activeMode === 'edit'"
+          @click="setMode('edit')"
+        >
+          {{ editTabLabel }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="cs-ce-mode-tab"
+          :class="{ 'is-active': activeMode === 'preview' }"
+          :aria-selected="activeMode === 'preview'"
+          @click="setMode('preview')"
+        >
+          {{ previewTabLabel }}
+        </button>
+      </div>
+      <div v-if="$slots.toolbar" v-show="activeMode === 'edit'" class="cs-ce-header-toolbar">
+        <slot name="toolbar" :mode="activeMode" />
+      </div>
     </div>
 
-    <!-- 错误恢复态 -->
-    <div v-else-if="errorState" class="cs-ce-overlay is-error" :style="{ height: `${editorHeightPx}px` }">
-      <Icon name="status-negative" />
-      <span>{{ errorState }}</span>
-      <Button type="button" variant="normal" @click="emit('recovery-click')">
-        {{ errorStateRecoveryText }}
-      </Button>
-    </div>
+    <!-- 主体包装（支持无状态栏时右下角拖拽调高） -->
+    <div class="cs-ce-body-wrap">
+      <!-- 加载态 -->
+      <div v-if="loading" class="cs-ce-overlay" :style="{ height: `${editorHeightPx}px` }">
+        <Spinner />
+        <span>正在加载编辑器...</span>
+      </div>
 
-    <!-- 编辑器主体 -->
-    <div
-      v-show="!loading && !errorState"
-      ref="editorHostRef"
-      class="cs-ce-editor-host"
-      :style="{ height: `${editorHeightPx}px` }"
-    />
+      <!-- 错误恢复态 -->
+      <div v-else-if="errorState" class="cs-ce-overlay is-error" :style="{ height: `${editorHeightPx}px` }">
+        <Icon name="status-negative" />
+        <span>{{ errorState }}</span>
+        <Button type="button" variant="normal" @click="emit('recovery-click')">
+          {{ errorStateRecoveryText }}
+        </Button>
+      </div>
+
+      <!-- 编辑器主体 -->
+      <div
+        v-show="!loading && !errorState && activeMode === 'edit'"
+        ref="editorHostRef"
+        class="cs-ce-editor-host"
+        :style="{ height: `${editorHeightPx}px` }"
+      />
+
+      <!-- 预览主体（复用同一个文本框尺寸与边框） -->
+      <div
+        v-if="!loading && !errorState && hasPreview && activeMode === 'preview'"
+        class="cs-ce-preview"
+        :style="{ height: `${editorHeightPx}px` }"
+      >
+        <slot name="preview" />
+      </div>
+
+      <!-- 无状态栏时的右下角拖拽柄 -->
+      <div
+        v-if="!showStatusBar && resizable && !loading && !errorState"
+        class="cs-ce-floating-resize"
+        title="拖动调整编辑器高度"
+        aria-label="调整编辑器高度"
+        @mousedown="onResizeStart"
+      >
+        <Icon name="resize-area" size="small" />
+      </div>
+    </div>
 
     <!-- 错误/警告展开面板 -->
-    <div v-if="showStatusBar && paneTab !== 'hidden' && activePaneItems.length > 0" class="cs-ce-pane">
+    <div
+      v-if="showStatusBar && activeMode === 'edit' && paneTab !== 'hidden' && activePaneItems.length > 0"
+      class="cs-ce-pane"
+    >
       <div class="cs-ce-pane-header">
         <span class="cs-ce-pane-title">
           {{ paneTab === 'error' ? `错误 (${errorItems.length})` : `警告 (${warningItems.length})` }}
@@ -543,15 +577,6 @@ defineExpose({
         >
           <Icon name="search" size="small" />
         </button>
-        <button
-          type="button"
-          class="cs-ce-icon-btn"
-          title="编辑器偏好设置"
-          aria-label="编辑器偏好设置"
-          @click="openPreferences"
-        >
-          <Icon name="settings" size="small" />
-        </button>
         <div
           v-if="resizable"
           class="cs-ce-resize-handle"
@@ -563,26 +588,6 @@ defineExpose({
         </div>
       </div>
     </div>
-
-    <!-- 偏好设置弹窗 -->
-    <Modal v-model:visible="prefsModalOpen" header="编辑器偏好设置" size="small">
-      <div class="cs-ce-prefs-form">
-        <FormField label="主题">
-          <Select
-            :model-value="draftTheme"
-            :options="themeOptions"
-            @update:model-value="(v) => (draftTheme = (Array.isArray(v) ? v[0] : v) as CodeEditorThemeMode)"
-          />
-        </FormField>
-        <Checkbox v-model="draftWrapLines">自动换行</Checkbox>
-      </div>
-      <template #footer>
-        <div class="cs-ce-prefs-footer">
-          <Button type="button" variant="link" @click="prefsModalOpen = false">取消</Button>
-          <Button type="button" variant="primary" @click="savePreferences">确认</Button>
-        </div>
-      </template>
-    </Modal>
   </div>
 </template>
 
@@ -598,15 +603,149 @@ defineExpose({
   box-sizing: border-box;
 }
 
+.cs-code-editor.is-dark {
+  background: #0f141a;
+}
+
 .cs-code-editor:focus-within {
   border-color: var(--color-border-input-focused-ppoq5z, #006ce0);
   box-shadow: 0 0 0 1px var(--color-border-input-focused-ppoq5z, #006ce0);
+}
+
+/* 顶部栏（仿 GitHub Release Write / Preview） */
+.cs-ce-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px 0;
+  min-block-size: 40px;
+  border-block-end: 1px solid var(--color-border-divider-default-diwd4w, #e9ebed);
+  background: var(--color-background-container-header-e7q1s3, #f9fafb);
+  user-select: none;
+}
+
+.cs-code-editor.is-dark .cs-ce-header {
+  background: #161d26;
+  border-block-end-color: #2a3441;
+}
+
+.cs-ce-mode-tabs {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  align-self: stretch;
+}
+
+.cs-ce-mode-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px 7px;
+  margin-block-end: -1px;
+  border: 1px solid transparent;
+  border-block-end: 1px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--color-text-body-secondary-66ygbb, #5f6b7a);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.cs-ce-mode-tab:hover:not(.is-active) {
+  color: var(--color-text-body-default-b2us04, #0f141a);
+}
+
+.cs-code-editor.is-dark .cs-ce-mode-tab:hover:not(.is-active) {
+  color: #e9ebed;
+}
+
+.cs-ce-mode-tab.is-active {
+  color: var(--color-text-body-default-b2us04, #0f141a);
+  background: #ffffff;
+  border-color: var(--color-border-divider-default-diwd4w, #d5dbdb);
+  border-block-end-color: #ffffff;
+}
+
+.cs-code-editor.is-dark .cs-ce-mode-tab.is-active {
+  color: #e9ebed;
+  background: #0f141a;
+  border-color: #2a3441;
+  border-block-end-color: #0f141a;
+}
+
+.cs-ce-header-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-inline-start: auto;
+  padding-block-end: 6px;
+}
+
+.cs-ce-body-wrap {
+  position: relative;
+  inline-size: 100%;
 }
 
 .cs-ce-editor-host {
   inline-size: 100%;
   min-block-size: 120px;
   overflow: hidden;
+}
+
+.cs-code-editor.no-line-numbers :deep(.cm-gutters) {
+  display: none;
+}
+
+.cs-code-editor.no-line-numbers :deep(.cm-content) {
+  padding: 12px 14px;
+}
+
+.cs-code-editor.font-sans :deep(.cm-editor) {
+  font-family: var(--font-family-base-c9u5cr, "Open Sans", -apple-system, BlinkMacSystemFont, sans-serif);
+  font-size: 14px;
+}
+
+.cs-code-editor.font-sans :deep(.cm-scroller) {
+  line-height: 1.65;
+}
+
+.cs-ce-preview {
+  inline-size: 100%;
+  min-block-size: 120px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: var(--color-text-body-default-b2us04, #0f141a);
+}
+
+.cs-code-editor.is-dark .cs-ce-preview {
+  background: #0f141a;
+  color: #e9ebed;
+}
+
+.cs-ce-floating-resize {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block-end: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 20px;
+  block-size: 20px;
+  cursor: ns-resize;
+  color: var(--color-text-body-secondary-66ygbb, #687078);
+  opacity: 0.65;
+  z-index: 2;
+}
+
+.cs-ce-floating-resize:hover {
+  opacity: 1;
 }
 
 .cs-ce-overlay {
@@ -702,6 +841,11 @@ defineExpose({
   flex-wrap: wrap;
 }
 
+.cs-code-editor.is-dark .cs-ce-status-bar {
+  background: #161d26;
+  border-block-start-color: #2a3441;
+}
+
 .cs-ce-status-left,
 .cs-ce-status-right {
   display: inline-flex;
@@ -772,17 +916,5 @@ defineExpose({
   block-size: 20px;
   cursor: ns-resize;
   color: var(--color-text-interactive-default-pauydh, #424650);
-}
-
-.cs-ce-prefs-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.cs-ce-prefs-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 </style>

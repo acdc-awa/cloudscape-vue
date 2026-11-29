@@ -7,7 +7,10 @@ import { tags as t } from '@lezer/highlight'
  * Cloudscape 风格的 CodeMirror 6 主题与搜索面板样式。
  * 颜色优先使用 Cloudscape 官方 CSS 变量，亮/暗主题由容器 class 驱动，无需销毁编辑器。
  */
-export function createCloudscapeEditorTheme(isDark: boolean): Extension[] {
+export function createCloudscapeEditorTheme(
+  isDark: boolean,
+  fontFamilyMode: 'mono' | 'sans' = 'mono'
+): Extension[] {
   const palette = isDark
     ? {
         bg: '#0f141a',
@@ -60,19 +63,24 @@ export function createCloudscapeEditorTheme(isDark: boolean): Extension[] {
         invalid: '#d91515',
       }
 
+  const editorFontFamily =
+    fontFamilyMode === 'sans'
+      ? 'var(--font-family-base-c9u5cr, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif)'
+      : 'var(--font-family-monospace-842lr2, ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace)'
+
   const baseTheme = EditorView.theme(
     {
       '&': {
         backgroundColor: palette.bg,
         color: palette.fg,
         height: '100%',
-        fontSize: '13px',
-        fontFamily:
-          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+        fontSize: fontFamilyMode === 'sans' ? '14px' : '13px',
+        fontFamily: editorFontFamily,
       },
       '.cm-scroller': {
         overflow: 'auto',
-        lineHeight: '1.6',
+        lineHeight: fontFamilyMode === 'sans' ? '1.65' : '1.6',
+        fontFamily: 'inherit',
       },
       '.cm-content': {
         caretColor: palette.caret,
@@ -201,6 +209,16 @@ export function createCloudscapeEditorTheme(isDark: boolean): Extension[] {
     { tag: [t.comment, t.lineComment, t.blockComment], color: palette.comment, fontStyle: 'italic' },
     { tag: [t.punctuation, t.bracket, t.brace, t.separator], color: palette.punct },
     { tag: [t.invalid], color: palette.invalid, textDecoration: 'underline wavy' },
+    // Markdown 轻量文档语法高亮
+    { tag: [t.heading, t.heading1, t.heading2, t.heading3, t.heading4], color: palette.property, fontWeight: '700' },
+    { tag: [t.strong], fontWeight: '700', color: palette.fg },
+    { tag: [t.emphasis], fontStyle: 'italic', color: palette.fg },
+    { tag: [t.strikethrough], textDecoration: 'line-through', color: palette.comment },
+    { tag: [t.monospace], color: palette.number },
+    { tag: [t.link], color: palette.keyword, textDecoration: 'underline' },
+    { tag: [t.url], color: palette.comment },
+    { tag: [t.quote], color: palette.comment, fontStyle: 'italic' },
+    { tag: [t.processingInstruction, t.meta], color: palette.punct },
   ])
 
   return [baseTheme, syntaxHighlighting(highlight)]
