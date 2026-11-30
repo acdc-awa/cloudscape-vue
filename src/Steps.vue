@@ -29,6 +29,7 @@ export interface StepItem {
   details?: string
   annotation?: string
   statusIconAriaLabel?: string
+  disabled?: boolean
 }
 
 const props = withDefaults(
@@ -37,9 +38,20 @@ const props = withDefaults(
     orientation?: 'horizontal' | 'vertical'
     connectorLines?: 'visible' | 'none'
     ariaLabel?: string
+    /** 为 true 时允许点击步骤头触发 step-click 事件（用于多步向导跳转）。 */
+    interactive?: boolean
   }>(),
-  { orientation: 'vertical', connectorLines: 'visible', ariaLabel: undefined }
+  { orientation: 'vertical', connectorLines: 'visible', ariaLabel: undefined, interactive: false }
 )
+
+const emit = defineEmits<{
+  (e: 'step-click', index: number): void
+}>()
+
+function onStepClick(step: StepItem, index: number) {
+  if (!props.interactive || step.disabled) return
+  emit('step-click', index)
+}
 
 const statusIconName = (status: StepsStatus) => {
   switch (status) {
@@ -94,7 +106,17 @@ const connectorClass = computed(() =>
 <template>
   <div :class="rootClasses">
     <ol :class="listClasses" :aria-label="ariaLabel">
-      <li v-for="(step, index) in steps" :key="index" :class="STEPS.container">
+      <li
+        v-for="(step, index) in steps"
+        :key="index"
+        :class="cx(STEPS.container, interactive && !step.disabled && 'cs-step-interactive')"
+        :role="interactive ? 'button' : undefined"
+        :tabindex="interactive && !step.disabled ? 0 : undefined"
+        :aria-disabled="interactive && step.disabled ? 'true' : undefined"
+        @click="onStepClick(step, index)"
+        @keydown.enter.prevent="onStepClick(step, index)"
+        @keydown.space.prevent="onStepClick(step, index)"
+      >
         <div v-if="step.annotation" :class="STEPS.annotation">{{ step.annotation }}</div>
 
         <div :class="STEPS['step-layout']">
@@ -150,5 +172,13 @@ const connectorClass = computed(() =>
   align-items: center;
   gap: 8px;
   line-height: 20px;
+}
+
+.cs-step-interactive {
+  cursor: pointer;
+}
+
+.cs-step-interactive:hover {
+  opacity: 0.85;
 }
 </style>

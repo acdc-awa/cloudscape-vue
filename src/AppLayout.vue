@@ -201,7 +201,7 @@ const drawerTopOffset = computed(() => {
 })
 
 const drawerHeight = computed(
-  () => `calc(100vh - ${drawerTopOffset.value}px - ${props.footerHeight}px)`
+  () => `calc(100dvh - ${drawerTopOffset.value}px - ${props.footerHeight}px)`
 )
 
 const notificationsTopOffset = computed(() => props.headerHeight + effectiveToolbarHeight.value)
@@ -404,7 +404,7 @@ watch(
 )
 
 watch(
-  () => [isMobile.value, props.navigationOpen, hasRightPanel.value],
+  () => [isMobile.value, props.navigationOpen, hasNavigation.value, hasRightPanel.value],
   syncBodyScrollLock,
   { immediate: true }
 )
@@ -529,7 +529,8 @@ onBeforeUnmount(() => {
           skeletonCss.navigation,
           !navigationOpen && skeletonCss['panel-hidden'],
           hasRightPanel && skeletonCss['unfocusable-mobile'],
-          resizeCss['with-motion-horizontal']
+          resizeCss['with-motion-horizontal'],
+          'cs-app-nav-wrapper'
         )
       "
     >
@@ -611,7 +612,8 @@ onBeforeUnmount(() => {
           !hasRightPanel && skeletonCss['panel-hidden'],
           resizeCss['with-motion-horizontal'],
           navigationOpen && !hasRightPanel && skeletonCss['unfocusable-mobile'],
-          hasRightPanel && skeletonCss['tools-open']
+          hasRightPanel && skeletonCss['tools-open'],
+          'cs-app-right-wrapper'
         )
       "
     >
@@ -624,7 +626,8 @@ onBeforeUnmount(() => {
             drawerCss.drawer,
             drawerCss['last-opened'],
             !isResizingDrawer && resizeCss['with-motion-horizontal'],
-            !hasRightPanel && drawerCss['drawer-hidden']
+            !hasRightPanel && drawerCss['drawer-hidden'],
+            'cs-app-right-drawer'
           )
         "
         :style="{
@@ -729,5 +732,24 @@ onBeforeUnmount(() => {
 
 .cs-drawer-docked-active {
   overflow: hidden !important;
+}
+
+/* 移动端（<=688px）：抽屉改用 position: fixed 锚定到可见视口，
+   避免 body 加 block-body-scroll(overflow: hidden) 后 position: sticky 退回文档顶部导致抽屉内容不可见。 */
+@media (max-width: 688px) {
+  .cs-app-nav-wrapper,
+  .cs-app-right-wrapper {
+    background: transparent !important;
+    pointer-events: none;
+  }
+
+  .cs-app-nav-container,
+  .cs-app-right-drawer {
+    position: fixed !important;
+    inset-inline: 0 !important;
+    inline-size: 100vw !important;
+    max-inline-size: 100vw !important;
+    z-index: 1001 !important;
+  }
 }
 </style>

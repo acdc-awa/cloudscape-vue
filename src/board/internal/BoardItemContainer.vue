@@ -492,3 +492,12 @@ defineExpose({
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+/* 移动端允许在看板卡片上纵向滑动页面，仅拖拽手柄自身保留 touch-action: none */
+@media (max-width: 688px) {
+  [data-item-id] {
+    touch-action: pan-y !important;
+  }
+}
+</style>

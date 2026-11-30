@@ -181,7 +181,9 @@ const props = withDefaults(
     content?: string
     dismissButton?: boolean
     dismissAriaLabel?: string
-    trigger?: 'click' | 'manual'
+    trigger?: 'click' | 'hover' | 'manual'
+    showDelay?: number
+    hideDelay?: number
     offset?: number
     renderWithPortal?: boolean
     zIndex?: number
@@ -201,6 +203,8 @@ const props = withDefaults(
     dismissButton: undefined,
     dismissAriaLabel: '关闭',
     trigger: 'click',
+    showDelay: 120,
+    hideDelay: 120,
     offset: undefined,
     renderWithPortal: true,
     zIndex: 9000,
@@ -235,6 +239,7 @@ const effectiveTriggerType = computed<'text' | 'text-inline' | 'custom'>(() => {
 
 const showDismissButton = computed(() => {
   if (props.dismissButton !== undefined) return props.dismissButton
+  if (props.trigger === 'hover') return false
   return !isControlled.value && !hasReferenceSlot.value
 })
 
@@ -352,8 +357,59 @@ function focusTrigger() {
   ;(focusable ?? trigger).focus()
 }
 
+let hoverOpenTimer: ReturnType<typeof setTimeout> | null = null
+let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearHoverTimers() {
+  if (hoverOpenTimer !== null) {
+    clearTimeout(hoverOpenTimer)
+    hoverOpenTimer = null
+  }
+  if (hoverCloseTimer !== null) {
+    clearTimeout(hoverCloseTimer)
+    hoverCloseTimer = null
+  }
+}
+
+function onHoverEnter() {
+  if (props.trigger !== 'hover') return
+  if (hoverCloseTimer !== null) {
+    clearTimeout(hoverCloseTimer)
+    hoverCloseTimer = null
+  }
+  if (isVisible.value) return
+  if (hoverOpenTimer !== null) clearTimeout(hoverOpenTimer)
+  if (props.showDelay <= 0) {
+    setVisible(true)
+  } else {
+    hoverOpenTimer = setTimeout(() => {
+      hoverOpenTimer = null
+      setVisible(true)
+    }, props.showDelay)
+  }
+}
+
+function onHoverLeave() {
+  if (props.trigger !== 'hover') return
+  if (hoverOpenTimer !== null) {
+    clearTimeout(hoverOpenTimer)
+    hoverOpenTimer = null
+  }
+  if (!isVisible.value) return
+  if (hoverCloseTimer !== null) clearTimeout(hoverCloseTimer)
+  if (props.hideDelay <= 0) {
+    setVisible(false)
+  } else {
+    hoverCloseTimer = setTimeout(() => {
+      hoverCloseTimer = null
+      setVisible(false)
+    }, props.hideDelay)
+  }
+}
+
 function toggle() {
-  if (props.trigger !== 'click') return
+  if (props.trigger === 'manual') return
+  clearHoverTimers()
   setVisible(!isVisible.value)
 }
 
@@ -423,6 +479,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  clearHoverTimers()
   unbindOverlay()
   unbindPositionListeners()
 })
@@ -453,6 +510,8 @@ defineExpose({
       :aria-expanded="isVisible"
       :aria-label="triggerAriaLabel"
       @click="toggle"
+      @mouseenter="onHoverEnter"
+      @mouseleave="onHoverLeave"
       @keydown="onTriggerKeydown"
     >
       <slot name="reference">
@@ -464,6 +523,8 @@ defineExpose({
       ref="triggerRef"
       :class="cx(POPOVER_CSS.trigger, 'cs-popover-trigger-custom')"
       @click="toggle"
+      @mouseenter="onHoverEnter"
+      @mouseleave="onHoverLeave"
       @keydown="onTriggerKeydown"
     >
       <slot name="reference">
@@ -477,6 +538,8 @@ defineExpose({
         ref="panelRef"
         :class="cx(POPOVER_CSS.container, POPOVER_CSS.refresh, !renderWithPortal && POPOVER_CSS.popoverInlineContent)"
         :style="panelStyle"
+        @mouseenter="onHoverEnter"
+        @mouseleave="onHoverLeave"
       >
         <div
           :class="cx(POPOVER_CSS.containerArrow, POPOVER_CSS.containerArrowPos[internalPosition])"
