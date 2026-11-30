@@ -249,6 +249,7 @@ const panelWidth = computed(() =>
 
 const internalPosition = ref<InternalPosition>('bottom-center')
 const panelStyle = ref<Record<string, string>>({})
+const arrowStyle = ref<Record<string, string>>({})
 
 const preferredCandidates = computed<InternalPosition[]>(() => {
   if (props.position) return PRIORITY_MAPPING[props.position]
@@ -272,58 +273,89 @@ const preferredCandidates = computed<InternalPosition[]>(() => {
 
 function updatePosition() {
   const trigger = triggerRef.value
+  const panel = panelRef.value
   const body = bodyRef.value
-  if (!trigger || !body) return
+  if (!trigger || !panel || !body) return
 
   const trackEl =
     effectiveTriggerType.value === 'custom'
       ? ((trigger.firstElementChild as HTMLElement | null) ?? trigger)
       : trigger
   const triggerRect = trackEl.getBoundingClientRect()
-  const bodyW = body.offsetWidth
-  const bodyH = body.offsetHeight
   const arrowGap = props.offset ?? ARROW_HEIGHT
   const margin = 8
   const vw = window.innerWidth
   const vh = window.innerHeight
 
-  let chosen: InternalPosition = preferredCandidates.value[0]
-  let chosenCoords = calcRect(chosen, triggerRect, bodyW, bodyH, arrowGap)
-  let bestArea = -1
+  const computeAndApply = (bodyW: number, bodyH: number) => {
+    let chosen: InternalPosition = preferredCandidates.value[0]
+    let chosenCoords = calcRect(chosen, triggerRect, bodyW, bodyH, arrowGap)
+    let bestArea = -1
 
-  for (const candidate of preferredCandidates.value) {
-    const coords = calcRect(candidate, triggerRect, bodyW, bodyH, arrowGap)
-    const fitsFully =
-      coords.left >= margin &&
-      coords.left + bodyW <= vw - margin &&
-      coords.top >= margin &&
-      coords.top + bodyH <= vh - margin
-    if (fitsFully) {
-      chosen = candidate
-      chosenCoords = coords
-      break
+    for (const candidate of preferredCandidates.value) {
+      const coords = calcRect(candidate, triggerRect, bodyW, bodyH, arrowGap)
+      const fitsFully =
+        coords.left >= margin &&
+        coords.left + bodyW <= vw - margin &&
+        coords.top >= margin &&
+        coords.top + bodyH <= vh - margin
+      if (fitsFully) {
+        chosen = candidate
+        chosenCoords = coords
+        break
+      }
+      const ix1 = Math.max(margin, coords.left)
+      const iy1 = Math.max(margin, coords.top)
+      const ix2 = Math.min(vw - margin, coords.left + bodyW)
+      const iy2 = Math.min(vh - margin, coords.top + bodyH)
+      const area = ix2 > ix1 && iy2 > iy1 ? (ix2 - ix1) * (iy2 - iy1) : 0
+      if (area > bestArea) {
+        bestArea = area
+        chosen = candidate
+        chosenCoords = coords
+      }
     }
-    const ix1 = Math.max(margin, coords.left)
-    const iy1 = Math.max(margin, coords.top)
-    const ix2 = Math.min(vw - margin, coords.left + bodyW)
-    const iy2 = Math.min(vh - margin, coords.top + bodyH)
-    const area = ix2 > ix1 && iy2 > iy1 ? (ix2 - ix1) * (iy2 - iy1) : 0
-    if (area > bestArea) {
-      bestArea = area
-      chosen = candidate
-      chosenCoords = coords
+
+    const clampedLeft = Math.min(Math.max(margin, chosenCoords.left), Math.max(margin, vw - bodyW - margin))
+    const clampedTop = Math.min(Math.max(margin, chosenCoords.top), Math.max(margin, vh - bodyH - margin))
+
+    internalPosition.value = chosen
+    const nextPanelStyle: Record<string, string> = {
+      position: 'fixed',
+      insetInlineStart: `${clampedLeft}px`,
+      insetBlockStart: `${clampedTop}px`,
+      zIndex: String(props.zIndex),
+    }
+    panelStyle.value = nextPanelStyle
+    panel.style.position = 'fixed'
+    panel.style.insetInlineStart = nextPanelStyle.insetInlineStart
+    panel.style.insetBlockStart = nextPanelStyle.insetBlockStart
+
+    if (chosen.startsWith('top-') || chosen.startsWith('bottom-')) {
+      const cxTrigger = triggerRect.left + triggerRect.width / 2
+      const maxArrowLeft = Math.max(ARROW_OFFSET, bodyW - ARROW_OFFSET - ARROW_WIDTH)
+      const arrowLeft = Math.min(
+        Math.max(cxTrigger - clampedLeft - ARROW_WIDTH / 2, ARROW_OFFSET),
+        maxArrowLeft
+      )
+      arrowStyle.value = { insetInlineStart: `${Math.round(arrowLeft)}px` }
+    } else {
+      arrowStyle.value = {}
     }
   }
 
-  const clampedLeft = Math.min(Math.max(margin, chosenCoords.left), Math.max(margin, vw - bodyW - margin))
-  const clampedTop = Math.min(Math.max(margin, chosenCoords.top), Math.max(margin, vh - bodyH - margin))
+  // 测量自然宽高前先置回离屏坐标，避免旧位置靠右时把内容挤窄折行
+  panel.style.insetInlineStart = '-9999px'
+  panel.style.insetBlockStart = '-9999px'
+  const initialW = body.offsetWidth
+  const initialH = body.offsetHeight
+  computeAndApply(initialW, initialH)
 
-  internalPosition.value = chosen
-  panelStyle.value = {
-    position: 'fixed',
-    insetInlineStart: `${clampedLeft}px`,
-    insetBlockStart: `${clampedTop}px`,
-    zIndex: String(props.zIndex),
+  // 若落地到最终坐标后可用宽度变化导致折行尺寸变化，同帧内按真实尺寸重算一次
+  const settledW = body.offsetWidth
+  const settledH = body.offsetHeight
+  if (settledW !== initialW || settledH !== initialH) {
+    computeAndApply(settledW, settledH)
   }
 }
 
@@ -473,6 +505,8 @@ watch(
     } else {
       unbindOverlay()
       unbindPositionListeners()
+      panelStyle.value = {}
+      arrowStyle.value = {}
     }
   },
   { immediate: true }
@@ -543,6 +577,7 @@ defineExpose({
       >
         <div
           :class="cx(POPOVER_CSS.containerArrow, POPOVER_CSS.containerArrowPos[internalPosition])"
+          :style="arrowStyle"
           aria-hidden="true"
         >
           <div :class="cx(POPOVER_CSS.arrow, POPOVER_CSS.arrowPos[internalPosition])">
