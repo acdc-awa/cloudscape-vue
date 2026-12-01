@@ -32,6 +32,11 @@
   background: transparent;
 }
 
+.cs-cloudscape-table.cs-table-fixed-layout table {
+  table-layout: fixed !important;
+  width: 100%;
+}
+
 .cs-cloudscape-table th[class*='header-cell'],
 .cs-cloudscape-table td[class*='body-cell'] {
   padding: 0 !important;

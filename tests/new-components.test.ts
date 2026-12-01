@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import {
+  CsButtonGroup,
   CsDatePicker,
   CsDateRangePicker,
   CsFileUpload,
   CsPagination,
   CsPaginationBar,
+  CsTable,
 } from '../src'
 import { CsCodeEditor } from '../src/code-editor'
 
@@ -182,5 +184,78 @@ describe('CsCodeEditor', () => {
     expect(wrapper.emitted('update:mode')?.[0]).toEqual(['preview'])
     expect(wrapper.find('.mock-preview').exists()).toBe(true)
     wrapper.unmount()
+  })
+})
+
+describe('CsTable fixedLayout', () => {
+  it('applies fixed layout class and computes minimum table width from columns and drag handle', async () => {
+    const columns = [
+      { id: 'title', header: '标题与内容', minWidth: 220 },
+      { id: 'status', header: '发布', width: 68 },
+      { id: 'updated', header: '更新时间', width: '140px' },
+      { id: 'extra', header: '备注' },
+    ]
+    const items = [
+      { id: 1, title: 'A' },
+      { id: 2, title: 'B' },
+    ]
+
+    const wrapper = mount(CsTable, {
+      props: { items, columns, trackBy: 'id' },
+    })
+
+    expect(wrapper.classes()).not.toContain('cs-table-fixed-layout')
+    expect(wrapper.find('table').attributes('style')).toBeUndefined()
+
+    await wrapper.setProps({ fixedLayout: true })
+    expect(wrapper.classes()).toContain('cs-table-fixed-layout')
+    // 220 + 68 + 140 + 120 (default) = 548px
+    expect(wrapper.find('table').attributes('style')).toContain('min-width: 548px')
+
+    await wrapper.setProps({ draggableRows: true })
+    // + 34px drag column = 582px
+    expect(wrapper.find('table').attributes('style')).toContain('min-width: 582px')
+  })
+})
+
+describe('CsButtonGroup', () => {
+  it('renders dividers only between groups, emits itemClick, and supports custom slots', async () => {
+    const wrapper = mount(CsButtonGroup, {
+      props: {
+        ariaLabel: '顶栏操作',
+        items: [
+          {
+            type: 'group',
+            text: '全局工具',
+            items: [
+              { type: 'icon-button', id: 'theme', text: '切换主题', iconName: 'moon' },
+              { type: 'icon-toggle-button', id: 'pin', text: '固定', iconName: 'lock-private', pressed: false },
+              { type: 'custom', id: 'notif' },
+            ],
+          },
+          {
+            type: 'group',
+            text: '账户',
+            items: [{ type: 'custom', id: 'avatar' }],
+          },
+        ],
+      },
+      slots: {
+        'item-notif': '<span class="slot-notif">Bell</span>',
+        'item-avatar': '<span class="slot-avatar">Avatar</span>',
+      },
+    })
+
+    // 两个非空分组之间恰好 1 条分隔线，组内不加分隔线
+    expect(wrapper.findAll('.cs-button-group-divider')).toHaveLength(1)
+    expect(wrapper.find('.slot-notif').text()).toBe('Bell')
+    expect(wrapper.find('.slot-avatar').text()).toBe('Avatar')
+
+    const btns = wrapper.findAll('.cs-button-group-btn')
+    expect(btns).toHaveLength(2)
+    await btns[0].trigger('click')
+    await btns[1].trigger('click')
+    expect(wrapper.emitted('itemClick')?.[0]?.[0]).toEqual({ id: 'theme' })
+    expect(wrapper.emitted('itemClick')?.[1]?.[0]).toEqual({ id: 'pin', pressed: true })
   })
 })

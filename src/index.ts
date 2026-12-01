@@ -5,6 +5,16 @@ import './styles'
 export { default as CsIcon } from './Icon.vue'
 export { default as CsSpinner } from './Spinner.vue'
 export { default as CsButton } from './Button.vue'
+export { default as CsButtonGroup } from './ButtonGroup.vue'
+export type {
+  ButtonGroupItem,
+  ButtonGroupGroup,
+  ButtonGroupLeafItem,
+  ButtonGroupIconButton,
+  ButtonGroupIconToggleButton,
+  ButtonGroupCustomItem,
+  ButtonGroupItemClickDetail,
+} from './ButtonGroup.vue'
 export { default as CsIconButton } from './IconButton.vue'
 export { default as CsBadge } from './Badge.vue'
 export type { BadgeColor } from './Badge.vue'

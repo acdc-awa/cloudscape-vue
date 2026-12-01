@@ -12,7 +12,7 @@ export const APP_ICON_DEFINITIONS: Record<string, CloudscapeIconDefinition> = {
   moon: {
     viewBox: '0 0 16 16',
     inner:
-      '<path d="M13.2 10.4A5.6 5.6 0 0 1 5.6 2.8 6.2 6.2 0 1 0 13.2 10.4Z" class="stroke-linejoin-round"></path>',
+      '<path d="M13.2 9.6A5.6 5.6 0 0 1 5.6 2.0 6.2 6.2 0 1 0 13.2 9.6Z" class="stroke-linejoin-round"></path>',
   },
   home: {
     viewBox: '0 0 16 16',

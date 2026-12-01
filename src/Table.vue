@@ -61,6 +61,8 @@ const props = withDefaults(
     sortingDescending?: boolean
     /** 临时禁用所有列头排序 */
     sortingDisabled?: boolean
+    /** 启用固定列宽布局（table-layout: fixed），防止单行长文本撑爆表格并按列宽/minWidth 自动保底窄屏最小总宽 */
+    fixedLayout?: boolean
   }>(),
   {
     variant: 'embedded',
@@ -78,6 +80,7 @@ const props = withDefaults(
     sortingColumn: null,
     sortingDescending: false,
     sortingDisabled: false,
+    fixedLayout: false,
   }
 )
 
@@ -115,9 +118,36 @@ const rootClasses = computed(() =>
     CS.table.root,
     'cs-cloudscape-table',
     `cs-density-${props.rowDensity}`,
+    props.fixedLayout && 'cs-table-fixed-layout',
     draggingKey.value !== null && 'cs-table-is-dragging'
   )
 )
+
+const DRAG_COL_WIDTH_PX = 34
+const FIXED_DEFAULT_COL_MIN_WIDTH_PX = 120
+
+function parsePxWidth(value?: number | string): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? value : null
+  }
+  if (typeof value === 'string') {
+    const match = value.trim().match(/^(\d+(?:\.\d+)?)px$/i)
+    if (match) {
+      const parsed = Number(match[1])
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+    }
+  }
+  return null
+}
+
+const tableStyle = computed(() => {
+  if (!props.fixedLayout) return undefined
+  let minTotal = showDragColumn.value ? DRAG_COL_WIDTH_PX : 0
+  for (const col of props.columns) {
+    minTotal += parsePxWidth(col.width) ?? parsePxWidth(col.minWidth) ?? FIXED_DEFAULT_COL_MIN_WIDTH_PX
+  }
+  return minTotal > 0 ? { minWidth: `${minTotal}px` } : undefined
+})
 
 const wrapperClasses = computed(() =>
   cx(CS.table.wrapper, (CS.table as Record<string, string>)[`variant-${props.variant}`])
@@ -204,7 +234,7 @@ function onSortClick(column: TableColumn) {
 <template>
   <div :class="rootClasses">
     <div :class="wrapperClasses" @dragstart="showDragColumn ? $event.preventDefault() : undefined">
-      <table :class="CS.table.table" :aria-label="ariaLabel">
+      <table :class="CS.table.table" :style="tableStyle" :aria-label="ariaLabel">
         <thead :class="CS.table['thead-active']">
           <tr :class="CS.table.row">
             <th
