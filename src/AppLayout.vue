@@ -354,7 +354,17 @@ function onNavigationClick(event: MouseEvent) {
 function syncBodyScrollLock() {
   if (typeof document === 'undefined') return
   const shouldLock = isMobile.value && ((props.navigationOpen && hasNavigation.value) || hasRightPanel.value)
+  // 仅锁定 body 滚动，避免给 html 加 overflow: hidden 导致浏览器将 window.scrollY 重置回顶部
   document.body.classList.toggle(toolbarCss['block-body-scroll'], shouldLock)
+}
+
+function closeMobileOverlay() {
+  if (!isMobile.value) return
+  if (hasRightPanel.value) {
+    closeActiveDrawer()
+  } else if (props.navigationOpen && hasNavigation.value) {
+    setNavigationOpen(false)
+  }
 }
 
 function onWindowResize() {
@@ -528,6 +538,7 @@ onBeforeUnmount(() => {
         cx(
           skeletonCss.navigation,
           !navigationOpen && skeletonCss['panel-hidden'],
+          !navigationOpen && 'cs-app-panel-hidden',
           hasRightPanel && skeletonCss['unfocusable-mobile'],
           resizeCss['with-motion-horizontal'],
           'cs-app-nav-wrapper'
@@ -610,6 +621,7 @@ onBeforeUnmount(() => {
         cx(
           skeletonCss.tools,
           !hasRightPanel && skeletonCss['panel-hidden'],
+          !hasRightPanel && 'cs-app-panel-hidden',
           resizeCss['with-motion-horizontal'],
           navigationOpen && !hasRightPanel && skeletonCss['unfocusable-mobile'],
           hasRightPanel && skeletonCss['tools-open'],
@@ -704,6 +716,15 @@ onBeforeUnmount(() => {
         </div>
       </aside>
     </div>
+
+    <!-- Mobile drawer backdrop: dims uncovered main area and closes drawer on tap -->
+    <div
+      v-if="mobilePanelDisabled"
+      class="cs-app-mobile-backdrop"
+      :style="{ insetBlockStart: `${drawerTopOffset}px` }"
+      aria-hidden="true"
+      @click="closeMobileOverlay"
+    />
   </div>
 </template>
 
@@ -734,8 +755,17 @@ onBeforeUnmount(() => {
   overflow: hidden !important;
 }
 
-/* 移动端（<=688px）：抽屉改用 position: fixed 锚定到可见视口，
-   避免 body 加 block-body-scroll(overflow: hidden) 后 position: sticky 退回文档顶部导致抽屉内容不可见。 */
+/* 移动端（<=688px）：抽屉改用 position: fixed 锚定到可见视口（紧贴 Topbar 下沿），
+   并保留与主页面的可视空隙 + 半透明遮罩，避免用户误以为跳到了独立页面。 */
+.cs-app-mobile-backdrop {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 1000;
+  background: rgba(0, 7, 22, 0.45);
+  touch-action: none;
+}
+
 @media (max-width: 688px) {
   .cs-app-nav-wrapper,
   .cs-app-right-wrapper {
@@ -743,13 +773,42 @@ onBeforeUnmount(() => {
     pointer-events: none;
   }
 
-  .cs-app-nav-container,
+  .cs-app-nav-container {
+    position: fixed !important;
+    inset-inline-start: 0 !important;
+    inset-inline-end: auto !important;
+    inline-size: min(84vw, 320px) !important;
+    max-inline-size: calc(100vw - 44px) !important;
+    --awsui-navigation-width-ka4djm: 100% !important;
+    z-index: 1001 !important;
+    pointer-events: auto;
+    border-inline-end: 1px solid var(--color-border-layout-h5yp20, #c6c6cd);
+    box-shadow: var(--shadow-panel-toggle-44026b, 4px 0 24px rgba(0, 7, 22, 0.25));
+  }
+
+  .cs-app-nav {
+    inline-size: 100% !important;
+    max-inline-size: 100% !important;
+  }
+
   .cs-app-right-drawer {
     position: fixed !important;
-    inset-inline: 0 !important;
-    inline-size: 100vw !important;
-    max-inline-size: 100vw !important;
+    inset-inline-end: 0 !important;
+    inset-inline-start: auto !important;
+    inline-size: min(88vw, 400px) !important;
+    max-inline-size: calc(100vw - 44px) !important;
+    --awsui-drawer-size-ka4djm: 100% !important;
     z-index: 1001 !important;
+    pointer-events: auto;
+    border-inline-start: 1px solid var(--color-border-layout-h5yp20, #c6c6cd);
+    box-shadow: var(--shadow-panel-toggle-44026b, -4px 0 24px rgba(0, 7, 22, 0.25));
+  }
+
+  .cs-app-panel-hidden .cs-app-nav-container,
+  .cs-app-panel-hidden .cs-app-right-drawer {
+    pointer-events: none !important;
+    box-shadow: none !important;
+    border-inline: none !important;
   }
 }
 </style>

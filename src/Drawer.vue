@@ -147,7 +147,7 @@ function unlockScroll() {
   document.removeEventListener('keydown', onKeydown, true)
   popOverlay?.()
   popOverlay = null
-  previousActive?.focus?.()
+  previousActive?.focus?.({ preventScroll: true })
   previousActive = null
 }
 
@@ -166,7 +166,7 @@ watch(
       const focusables = drawerRef.value?.querySelectorAll<HTMLElement>(
         'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
       )
-      focusables?.[0]?.focus()
+      focusables?.[0]?.focus({ preventScroll: true })
     } else {
       drawerHost?.closeDockedDrawer(drawerId)
       unlockScroll()

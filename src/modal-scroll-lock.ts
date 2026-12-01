@@ -22,6 +22,6 @@ export function unlockBodyScroll() {
   lockCount -= 1
   if (lockCount > 0) return
   document.body.style.overflow = ''
-  previousActive?.focus?.()
+  previousActive?.focus?.({ preventScroll: true })
   previousActive = null
 }
