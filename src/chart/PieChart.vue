@@ -46,8 +46,16 @@ const rootRef = ref<HTMLDivElement | null>(null)
 const containerWidth = ref(0)
 const containerHeight = ref(0)
 const hoveredIndex = ref<number | null>(null)
+const pinnedIndex = ref<number | null>(null)
 const popoverPos = ref<{ x: number; y: number } | null>(null)
 const hiddenTitles = ref<Set<string>>(new Set())
+let lastTouchAt = 0
+
+function isRecentTouch(): boolean {
+  return Date.now() - lastTouchAt < 700
+}
+
+const activeIndex = computed<number | null>(() => pinnedIndex.value ?? hoveredIndex.value)
 
 let observer: ResizeObserver | null = null
 
@@ -58,17 +66,30 @@ function measure() {
   containerHeight.value = el.clientHeight
 }
 
+function onDocumentPointerDown(event: PointerEvent) {
+  if (pinnedIndex.value === null) return
+  const target = event.target as Element | null
+  if (target?.closest('.cs-pie-chart__slice, .cs-pie-chart__popover')) {
+    return
+  }
+  pinnedIndex.value = null
+  hoveredIndex.value = null
+  popoverPos.value = null
+}
+
 onMounted(() => {
   measure()
   if (typeof ResizeObserver !== 'undefined' && rootRef.value) {
     observer = new ResizeObserver(() => measure())
     observer.observe(rootRef.value)
   }
+  document.addEventListener('pointerdown', onDocumentPointerDown)
 })
 
 onUnmounted(() => {
   observer?.disconnect()
   observer = null
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
 })
 
 // Reset stale hidden titles when dataset changes completely
@@ -84,6 +105,7 @@ watch(
       hiddenTitles.value = filtered
     }
     hoveredIndex.value = null
+    pinnedIndex.value = null
     popoverPos.value = null
   },
 )
@@ -210,8 +232,8 @@ const slices = computed<ComputedSlice[]>(() => {
 })
 
 const activeItem = computed<ResolvedItem | null>(() => {
-  if (hoveredIndex.value === null) return null
-  const found = resolvedItems.value.find((it) => it.index === hoveredIndex.value)
+  if (activeIndex.value === null) return null
+  const found = resolvedItems.value.find((it) => it.index === activeIndex.value)
   if (!found || found.hidden) return null
   return found
 })
@@ -256,25 +278,69 @@ function updatePointerFromEvent(event: MouseEvent) {
   const root = rootRef.value
   if (!root) return
   const rect = root.getBoundingClientRect()
+  if (event.clientX === 0 && event.clientY === 0) {
+    popoverPos.value = { x: rect.width / 2, y: rect.height / 2 }
+    return
+  }
   popoverPos.value = {
     x: event.clientX - rect.left,
     y: event.clientY - rect.top,
   }
 }
 
+function onSlicePointerDown(event: PointerEvent) {
+  if (event.pointerType === 'touch') {
+    lastTouchAt = Date.now()
+  }
+}
+
 function onSliceEnter(index: number, event: MouseEvent) {
+  if (isRecentTouch()) return
+  hoveredIndex.value = index
+  if (pinnedIndex.value === null) {
+    updatePointerFromEvent(event)
+  }
+}
+
+function onSliceMove(index: number, event: MouseEvent) {
+  if (isRecentTouch()) return
+  if (hoveredIndex.value !== index) hoveredIndex.value = index
+  if (pinnedIndex.value === null) {
+    updatePointerFromEvent(event)
+  }
+}
+
+function onSliceLeave() {
+  if (isRecentTouch()) return
+  hoveredIndex.value = null
+  if (pinnedIndex.value === null) {
+    popoverPos.value = null
+  }
+}
+
+function onSliceClick(index: number, event: MouseEvent) {
+  if (pinnedIndex.value === index) {
+    pinnedIndex.value = null
+    hoveredIndex.value = null
+    popoverPos.value = null
+    return
+  }
+  pinnedIndex.value = index
   hoveredIndex.value = index
   updatePointerFromEvent(event)
 }
 
-function onSliceMove(index: number, event: MouseEvent) {
-  if (hoveredIndex.value !== index) hoveredIndex.value = index
-  updatePointerFromEvent(event)
+function onSliceFocus(index: number) {
+  if (pinnedIndex.value === null) {
+    hoveredIndex.value = index
+  }
 }
 
-function onSliceLeave() {
-  hoveredIndex.value = null
-  popoverPos.value = null
+function onSliceBlur(index: number) {
+  if (pinnedIndex.value === null && hoveredIndex.value === index) {
+    hoveredIndex.value = null
+    popoverPos.value = null
+  }
 }
 
 function onLegendEnter(item: ResolvedItem) {
@@ -295,6 +361,7 @@ function toggleLegendItem(title: string) {
   }
   hiddenTitles.value = next
   hoveredIndex.value = null
+  pinnedIndex.value = null
   popoverPos.value = null
 }
 
@@ -338,20 +405,22 @@ const rootStyle = computed(() =>
               :fill-rule="slice.isFullCircle ? 'evenodd' : undefined"
               class="cs-pie-chart__slice"
               :class="{
-                'cs-pie-chart__slice--highlighted': hoveredIndex === slice.item.index,
+                'cs-pie-chart__slice--highlighted': activeIndex === slice.item.index,
                 'cs-pie-chart__slice--dimmed':
-                  hoveredIndex !== null && hoveredIndex !== slice.item.index,
+                  activeIndex !== null && activeIndex !== slice.item.index,
               }"
               :stroke="slices.length > 1 ? 'var(--color-background-container-content-mjfil9, #ffffff)' : 'none'"
               :stroke-width="slices.length > 1 ? 2 : 0"
               stroke-linejoin="round"
               tabindex="0"
               :aria-label="`${slice.item.datum.title}: ${slice.percentage.toFixed(1)}%`"
+              @pointerdown="onSlicePointerDown"
               @mouseenter="onSliceEnter(slice.item.index, $event)"
               @mousemove="onSliceMove(slice.item.index, $event)"
               @mouseleave="onSliceLeave"
-              @focus="hoveredIndex = slice.item.index"
-              @blur="onSliceLeave"
+              @click.stop="onSliceClick(slice.item.index, $event)"
+              @focus="onSliceFocus(slice.item.index)"
+              @blur="onSliceBlur(slice.item.index)"
             />
           </g>
           <circle
@@ -403,8 +472,8 @@ const rootStyle = computed(() =>
             :class="{
               'cs-pie-chart__legend-item--hidden': item.hidden,
               'cs-pie-chart__legend-item--dimmed':
-                hoveredIndex !== null && hoveredIndex !== item.index && !item.hidden,
-              'cs-pie-chart__legend-item--highlighted': hoveredIndex === item.index && !item.hidden,
+                activeIndex !== null && activeIndex !== item.index && !item.hidden,
+              'cs-pie-chart__legend-item--highlighted': activeIndex === item.index && !item.hidden,
             }"
             :aria-pressed="!item.hidden"
             :title="item.datum.title"

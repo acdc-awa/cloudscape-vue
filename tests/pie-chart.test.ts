@@ -71,4 +71,32 @@ describe('CsPieChart', () => {
     await wrapper.findAll('button.cs-pie-chart__legend-item')[0].trigger('click')
     expect(wrapper.findAll('path.cs-pie-chart__slice')).toHaveLength(2)
   })
+
+  it('supports clicking between slices without blur/mouseleave clearing the second slice popover', async () => {
+    const wrapper = mount(CsPieChart, {
+      props: {
+        data: [
+          { title: '香港', value: 60 },
+          { title: '日本', value: 40 },
+        ],
+      },
+    })
+
+    const slices = wrapper.findAll('path.cs-pie-chart__slice')
+    await slices[0].trigger('click', { clientX: 110, clientY: 70 })
+    expect(wrapper.find('.cs-pie-chart__popover').text()).toContain('香港')
+
+    // Simulate mobile switching to second slice: first slice blurs/leaves, second slice is clicked
+    await slices[0].trigger('blur')
+    await slices[0].trigger('mouseleave')
+    await slices[1].trigger('click', { clientX: 90, clientY: 130 })
+
+    const popover = wrapper.find('.cs-pie-chart__popover')
+    expect(popover.exists()).toBe(true)
+    expect(popover.text()).toContain('日本')
+
+    // Clicking the same pinned slice closes the popover
+    await slices[1].trigger('click', { clientX: 90, clientY: 130 })
+    expect(wrapper.find('.cs-pie-chart__popover').exists()).toBe(false)
+  })
 })
