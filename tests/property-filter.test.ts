@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { nextTick, ref } from 'vue'
+import {
+  CsPropertyFilter,
+  type PropertyFilterOption,
+  type PropertyFilterProperty,
+  type PropertyFilterQuery,
+} from '../src'
+
+const properties: PropertyFilterProperty[] = [
+  { key: 'category', propertyLabel: '分类', groupValuesLabel: '选择分类', single: true },
+  { key: 'operator_name', propertyLabel: '操作人', single: true },
+  { key: 'time_range', propertyLabel: '时间范围', single: true, customControl: true },
+]
+
+const options: PropertyFilterOption[] = [
+  { propertyKey: 'category', value: 'billing', label: '财务套餐' },
+  { propertyKey: 'category', value: 'users', label: '用户管理' },
+]
+
+describe('CsPropertyFilter', () => {
+  it('selects property and option into a token and reopens dropdown on click while focused', async () => {
+    const query = ref<PropertyFilterQuery>({ tokens: [], operation: 'and' })
+    const wrapper = mount({
+      components: { CsPropertyFilter },
+      setup() {
+        return { query, properties, options }
+      },
+      template: `
+        <CsPropertyFilter
+          v-model:query="query"
+          :filtering-properties="properties"
+          :filtering-options="options"
+        />
+      `,
+    })
+
+    const input = wrapper.find('input')
+    await input.trigger('focus')
+    expect(wrapper.find('.cs-pf-dropdown').exists()).toBe(true)
+
+    // 选择「分类」属性
+    const propBtn = wrapper.findAll('.cs-pf-option').find((b) => b.text().includes('分类'))
+    expect(propBtn).toBeDefined()
+    await propBtn!.trigger('click')
+    await nextTick()
+
+    // 选择「财务套餐」枚举值
+    const optBtn = wrapper.findAll('.cs-pf-option').find((b) => b.text().includes('财务套餐'))
+    expect(optBtn).toBeDefined()
+    await optBtn!.trigger('click')
+    await nextTick()
+
+    expect(query.value.tokens).toHaveLength(1)
+    expect(query.value.tokens[0]).toMatchObject({
+      propertyKey: 'category',
+      operator: '=',
+      value: 'billing',
+      label: '财务套餐',
+    })
+    expect(wrapper.find('.cs-pf-dropdown').exists()).toBe(false)
+
+    // 输入框仍保持焦点时再次点击输入框应能重新打开下拉
+    await input.trigger('click')
+    expect(wrapper.find('.cs-pf-dropdown').exists()).toBe(true)
+
+    // 点关闭按钮移除 token
+    await wrapper.find('.cs-pf-token-close').trigger('click')
+    expect(query.value.tokens).toHaveLength(0)
+  })
+
+  it('supports customControl slot apply and free-text enter submission', async () => {
+    const query = ref<PropertyFilterQuery>({ tokens: [], operation: 'and' })
+    const wrapper = mount({
+      components: { CsPropertyFilter },
+      setup() {
+        return { query, properties, options }
+      },
+      template: `
+        <CsPropertyFilter
+          v-model:query="query"
+          :filtering-properties="properties"
+          :filtering-options="options"
+        >
+          <template #custom-control="{ property, apply }">
+            <button
+              v-if="property.key === 'time_range'"
+              type="button"
+              class="mock-apply-time"
+              @click="apply('2026-12-01|2026-12-02', '12-01 ~ 12-02')"
+            >
+              应用时间
+            </button>
+          </template>
+        </CsPropertyFilter>
+      `,
+    })
+
+    const input = wrapper.find('input')
+    await input.trigger('focus')
+    const timeProp = wrapper.findAll('.cs-pf-option').find((b) => b.text().includes('时间范围'))
+    await timeProp!.trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('.mock-apply-time').exists()).toBe(true)
+    await wrapper.find('.mock-apply-time').trigger('click')
+
+    expect(query.value.tokens).toHaveLength(1)
+    expect(query.value.tokens[0]).toMatchObject({
+      propertyKey: 'time_range',
+      value: '2026-12-01|2026-12-02',
+      label: '12-01 ~ 12-02',
+    })
+
+    // 自由文本直接回车
+    await input.setValue('192.168.1.1')
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(query.value.tokens).toHaveLength(2)
+    expect(query.value.tokens[1]).toMatchObject({ operator: ':', value: '192.168.1.1' })
+  })
+})

@@ -111,6 +111,71 @@ describe('CsDatePicker & CsDateRangePicker', () => {
     expect(emitted.end).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     wrapper.unmount()
   })
+
+  it('CsDateRangePicker only marks today in its own month and tags range start/end/in-range', async () => {
+    const today = new Date()
+    const prevMonthAnchor = new Date(today.getFullYear(), today.getMonth() - 1, 15)
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const startDate = new Date(today.getFullYear(), today.getMonth() - 1, 10)
+    const endDate = new Date(today.getFullYear(), today.getMonth() - 1, 14)
+
+    const wrapper = mount(CsDateRangePicker, {
+      props: {
+        modelValue: {
+          start: fmt(startDate),
+          end: fmt(endDate),
+        },
+      },
+      attachTo: document.body,
+    })
+
+    await wrapper.find('button.cs-drp-trigger').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    // 非当月补位格子不应带 is-today
+    const outsideToday = document.body.querySelectorAll('.cs-drp-day.is-outside.is-today')
+    expect(outsideToday.length).toBe(0)
+
+    // 当月视图横跨 prevMonth 和 today 所在月，今天最多出现一次 is-today
+    const allToday = document.body.querySelectorAll('.cs-drp-day.is-today')
+    expect(allToday.length).toBeLessThanOrEqual(1)
+    if (prevMonthAnchor.getMonth() !== today.getMonth()) {
+      expect(allToday.length).toBe(1)
+      expect(allToday[0].textContent?.trim()).toBe(String(today.getDate()))
+    }
+
+    // 区间起止与连续外轮廓类名正确（10..14 共 5 天都在 is-in-range 内）
+    const starts = document.body.querySelectorAll('.cs-drp-day.is-range-start.is-edge')
+    const ends = document.body.querySelectorAll('.cs-drp-day.is-range-end.is-edge')
+    const inRange = document.body.querySelectorAll('.cs-drp-day.is-in-range')
+    expect(starts.length).toBe(1)
+    expect(starts[0].textContent?.trim()).toBe('10')
+    expect(starts[0].classList.contains('is-range-border-left')).toBe(true)
+    expect(ends.length).toBe(1)
+    expect(ends[0].textContent?.trim()).toBe('14')
+    expect(ends[0].classList.contains('is-range-border-right')).toBe(true)
+    expect(inRange.length).toBe(5) // 10, 11, 12, 13, 14
+
+    // 左月尾部（衔接右月处）留空，右月开头（衔接左月处）留空
+    const months = document.body.querySelectorAll('.cs-drp-month')
+    const leftDays = Array.from(months[0].querySelectorAll('.cs-drp-day'))
+    const rightDays = Array.from(months[1].querySelectorAll('.cs-drp-day'))
+    const lastLeft = leftDays[leftDays.length - 1]
+    if (lastLeft.classList.contains('is-outside')) {
+      expect(lastLeft.textContent?.trim()).toBe('')
+    }
+    const firstRight = rightDays[0]
+    if (firstRight.classList.contains('is-outside')) {
+      expect(firstRight.textContent?.trim()).toBe('')
+    }
+
+    // 左月当月最后一天始终落在第 6 行（不会出现整行底部空白）
+    const leftLastRow = leftDays.slice(35, 42)
+    expect(leftLastRow.some((el) => !el.classList.contains('is-outside'))).toBe(true)
+
+    wrapper.unmount()
+  })
 })
 
 describe('CsFileUpload', () => {

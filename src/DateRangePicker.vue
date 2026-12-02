@@ -4,6 +4,7 @@ import Button from './Button.vue'
 import Icon from './Icon.vue'
 import {
   addMonths,
+  type CalendarCell,
   endOfDay,
   formatWithTokens,
   getMonthCalendarGrid,
@@ -107,9 +108,11 @@ const leftMonth = ref(now.getMonth())
 
 const rightYM = computed(() => addMonths(leftYear.value, leftMonth.value, 1))
 const weekdays = computed(() => getWeekdayHeaders(props.startOfWeek))
-const leftCells = computed(() => getMonthCalendarGrid(leftYear.value, leftMonth.value, props.startOfWeek))
+const leftCells = computed(() =>
+  getMonthCalendarGrid(leftYear.value, leftMonth.value, props.startOfWeek, true)
+)
 const rightCells = computed(() =>
-  getMonthCalendarGrid(rightYM.value.year, rightYM.value.month, props.startOfWeek)
+  getMonthCalendarGrid(rightYM.value.year, rightYM.value.month, props.startOfWeek, false)
 )
 
 const draftStart = ref<Date | null>(null)
@@ -164,17 +167,31 @@ function updatePosition() {
   const el = triggerRef.value
   if (!el) return
   const rect = el.getBoundingClientRect()
+  const margin = 8
+  const gap = 4
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const popEl = popoverRef.value
   const hasPresets = effectivePresets.value.length > 0
-  const panelWidth = Math.min(window.innerWidth - 16, hasPresets ? 660 : 540)
-  const panelHeight = 410
-  const spaceBelow = window.innerHeight - rect.bottom
-  const openAbove = spaceBelow < panelHeight && rect.top > panelHeight
-  const top = openAbove ? Math.max(8, rect.top - panelHeight - 4) : rect.bottom + 4
-  const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - panelWidth - 8))
+  const fallbackWidth = vw <= 640 ? Math.min(vw - margin * 2, 296) : Math.min(vw - margin * 2, hasPresets ? 660 : 540)
+  const panelWidth = Math.min(vw - margin * 2, popEl?.offsetWidth || fallbackWidth)
+  const measuredHeight = popEl?.scrollHeight || 410
+
+  const spaceBelow = vh - rect.bottom - margin - gap
+  const spaceAbove = rect.top - margin - gap
+  const openAbove = spaceBelow < measuredHeight && spaceAbove > spaceBelow
+  const availableHeight = Math.max(200, openAbove ? spaceAbove : spaceBelow)
+  const effectiveHeight = Math.min(measuredHeight, availableHeight)
+
+  let top = openAbove ? rect.top - effectiveHeight - gap : rect.bottom + gap
+  top = Math.min(Math.max(margin, top), Math.max(margin, vh - effectiveHeight - margin))
+  const left = Math.min(Math.max(margin, rect.left), Math.max(margin, vw - panelWidth - margin))
+
   popoverStyle.value = {
     position: 'fixed',
-    top: `${top}px`,
-    left: `${left}px`,
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    maxBlockSize: `${Math.floor(Math.min(vh - margin * 2, availableHeight))}px`,
     zIndex: '2100',
   }
 }
@@ -262,13 +279,71 @@ function isInRange(date: Date): boolean {
   const bounds = effectiveRangeBounds.value
   if (!bounds) return false
   const t = startOfDay(date).getTime()
-  return t > bounds[0] && t < bounds[1]
+  return t >= bounds[0] && t <= bounds[1]
+}
+
+function isRangeStart(date: Date): boolean {
+  const bounds = effectiveRangeBounds.value
+  if (!bounds) return false
+  return startOfDay(date).getTime() === bounds[0]
+}
+
+function isRangeEnd(date: Date): boolean {
+  const bounds = effectiveRangeBounds.value
+  if (!bounds) return false
+  return startOfDay(date).getTime() === bounds[1]
 }
 
 function isRangeEdge(date: Date): boolean {
   if (isSameDay(date, draftStart.value) || isSameDay(date, draftEnd.value)) return true
   if (draftStart.value && !draftEnd.value && isSameDay(date, hoverDate.value)) return true
   return false
+}
+
+function isCellInRange(cell: CalendarCell | undefined): boolean {
+  return Boolean(cell && cell.inCurrentMonth && isInRange(cell.date))
+}
+
+function getDayCellClasses(cells: CalendarCell[], idx: number): Record<string, boolean> {
+  const cell = cells[idx]
+  const inMonth = cell.inCurrentMonth
+  const inRange = isCellInRange(cell)
+  const edge = inMonth && isRangeEdge(cell.date)
+  const rangeStart = inMonth && isRangeStart(cell.date)
+  const rangeEnd = inMonth && isRangeEnd(cell.date)
+
+  const borderTop = inRange && (idx < 7 || !isCellInRange(cells[idx - 7]))
+  const borderBottom = inRange && (idx + 7 >= cells.length || !isCellInRange(cells[idx + 7]))
+  const borderLeft = inRange && (idx % 7 === 0 || !isCellInRange(cells[idx - 1]))
+  const borderRight = inRange && (idx % 7 === 6 || !isCellInRange(cells[idx + 1]))
+
+  return {
+    'is-outside': !inMonth,
+    'is-today': inMonth && cell.isToday,
+    'is-in-range': inRange,
+    'is-range-start': rangeStart,
+    'is-range-end': rangeEnd,
+    'is-edge': edge,
+    'is-range-border-top': borderTop,
+    'is-range-border-bottom': borderBottom,
+    'is-range-border-left': borderLeft,
+    'is-range-border-right': borderRight,
+    'is-disabled': inMonth && isDisabled(cell.date),
+  }
+}
+
+function getDayCellLabel(
+  cell: CalendarCell,
+  monthYear: number,
+  monthIndex: number,
+  side: 'left' | 'right'
+): string | number {
+  if (cell.inCurrentMonth) return cell.day
+  const isPrevMonth =
+    cell.date.getFullYear() < monthYear ||
+    (cell.date.getFullYear() === monthYear && cell.date.getMonth() < monthIndex)
+  if (side === 'left') return isPrevMonth ? cell.day : ''
+  return isPrevMonth ? '' : cell.day
 }
 
 const canApply = computed(() => Boolean(draftStart.value && draftEnd.value))
@@ -385,9 +460,9 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="cs-drp-main">
-            <div class="cs-drp-calendars">
+            <div class="cs-drp-calendars" @mouseleave="hoverDate = null">
               <!-- 左月 -->
-              <div class="cs-drp-month">
+              <div class="cs-drp-month cs-drp-month--left">
                 <div class="cs-drp-month-header">
                   <button
                     type="button"
@@ -399,34 +474,38 @@ onBeforeUnmount(() => {
                   </button>
                   <span class="cs-drp-month-title">{{ leftYear }} 年 {{ leftMonth + 1 }} 月</span>
                   <span class="cs-drp-nav-spacer" />
+                  <button
+                    type="button"
+                    class="cs-drp-nav-btn cs-drp-mobile-next"
+                    aria-label="下一月"
+                    @click="shiftMonths(1)"
+                  >
+                    <Icon name="angle-right" />
+                  </button>
                 </div>
                 <div class="cs-drp-weekdays">
                   <span v-for="w in weekdays" :key="w" class="cs-drp-weekday">{{ w }}</span>
                 </div>
                 <div class="cs-drp-days">
                   <button
-                    v-for="cell in leftCells"
+                    v-for="(cell, idx) in leftCells"
                     :key="cell.key"
                     type="button"
                     class="cs-drp-day"
-                    :class="{
-                      'is-outside': !cell.inCurrentMonth,
-                      'is-today': cell.isToday,
-                      'is-in-range': cell.inCurrentMonth && isInRange(cell.date),
-                      'is-edge': cell.inCurrentMonth && isRangeEdge(cell.date),
-                      'is-disabled': isDisabled(cell.date),
-                    }"
+                    :class="getDayCellClasses(leftCells, idx)"
                     :disabled="!cell.inCurrentMonth || isDisabled(cell.date)"
                     @click="onPickDay(cell.date)"
                     @mouseenter="cell.inCurrentMonth && (hoverDate = cell.date)"
                   >
-                    {{ cell.inCurrentMonth ? cell.day : '' }}
+                    <span class="cs-drp-day-inner">
+                      {{ getDayCellLabel(cell, leftYear, leftMonth, 'left') }}
+                    </span>
                   </button>
                 </div>
               </div>
 
               <!-- 右月 -->
-              <div class="cs-drp-month">
+              <div class="cs-drp-month cs-drp-month--right">
                 <div class="cs-drp-month-header">
                   <span class="cs-drp-nav-spacer" />
                   <span class="cs-drp-month-title">{{ rightYM.year }} 年 {{ rightYM.month + 1 }} 月</span>
@@ -444,22 +523,18 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="cs-drp-days">
                   <button
-                    v-for="cell in rightCells"
+                    v-for="(cell, idx) in rightCells"
                     :key="cell.key"
                     type="button"
                     class="cs-drp-day"
-                    :class="{
-                      'is-outside': !cell.inCurrentMonth,
-                      'is-today': cell.isToday,
-                      'is-in-range': cell.inCurrentMonth && isInRange(cell.date),
-                      'is-edge': cell.inCurrentMonth && isRangeEdge(cell.date),
-                      'is-disabled': isDisabled(cell.date),
-                    }"
+                    :class="getDayCellClasses(rightCells, idx)"
                     :disabled="!cell.inCurrentMonth || isDisabled(cell.date)"
                     @click="onPickDay(cell.date)"
                     @mouseenter="cell.inCurrentMonth && (hoverDate = cell.date)"
                   >
-                    {{ cell.inCurrentMonth ? cell.day : '' }}
+                    <span class="cs-drp-day-inner">
+                      {{ getDayCellLabel(cell, rightYM.year, rightYM.month, 'right') }}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -577,7 +652,10 @@ onBeforeUnmount(() => {
 }
 
 .cs-drp-popover {
+  display: flex;
+  flex-direction: column;
   max-inline-size: calc(100vw - 16px);
+  max-block-size: calc(100vh - 16px);
   background: var(--color-background-container-content-mjfil9, #ffffff);
   color: var(--color-text-body-default-b2us04, #0f141a);
   border: 1px solid var(--color-border-divider-default-diwd4w, #c6c6cd);
@@ -591,6 +669,9 @@ onBeforeUnmount(() => {
 
 .cs-drp-body {
   display: flex;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
 }
 
 .cs-drp-presets {
@@ -639,24 +720,8 @@ onBeforeUnmount(() => {
   gap: 20px;
 }
 
-@media (max-width: 640px) {
-  .cs-drp-body {
-    flex-direction: column;
-  }
-  .cs-drp-presets {
-    inline-size: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
-    border-inline-end: none;
-    border-block-end: 1px solid var(--color-border-divider-default-diwd4w, #e9ebed);
-  }
-  .cs-drp-presets-title {
-    display: none;
-  }
-  .cs-drp-calendars {
-    flex-direction: column;
-    gap: 12px;
-  }
+.cs-drp-nav-btn.cs-drp-mobile-next {
+  display: none;
 }
 
 .cs-drp-month {
@@ -714,50 +779,133 @@ onBeforeUnmount(() => {
 .cs-drp-days {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  row-gap: 2px;
+  gap: 0;
 }
 
 .cs-drp-day {
-  block-size: 30px;
-  border: 1px solid transparent;
-  border-radius: 6px;
+  position: relative;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: transparent;
-  color: var(--color-text-body-default-b2us04, #0f141a);
+  color: var(--color-text-dropdown-item-default-u2mfqy, #0f141a);
   font-size: 13px;
   font-family: inherit;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  outline: none;
 }
 
-.cs-drp-day:hover:not(:disabled) {
+.cs-drp-day::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+.cs-drp-day-inner {
+  position: relative;
+  z-index: 2;
+  line-height: 1;
+}
+
+.cs-drp-day:not(.is-in-range),
+.cs-drp-day:not(.is-in-range)::after {
+  border-radius: var(--border-radius-item-mitz8h, 8px);
+}
+
+.cs-drp-day:hover:not(:disabled):not(.is-edge) {
+  z-index: 2;
+  color: var(--color-text-calendar-date-hover-bc1v6m, #0f141a);
   background: var(--color-background-dropdown-item-hover-pvfsrg, #f3f3f7);
 }
 
-.cs-drp-day.is-outside {
-  pointer-events: none;
+.cs-drp-day:hover:not(:disabled):not(.is-edge)::after {
+  border: var(--border-item-width-pyfg4s, 2px) solid var(--color-border-dropdown-item-hover-y2b7z1, #8c8c94);
+  border-radius: var(--border-radius-item-mitz8h, 8px);
 }
 
-.cs-drp-day.is-today:not(.is-edge) {
-  border-color: var(--color-border-item-selected-7104rh, #006ce0);
-  font-weight: 700;
+.cs-drp-day.is-outside {
+  color: var(--color-text-dropdown-item-disabled-2udtn0, #b4b4bb);
+  pointer-events: none;
+  cursor: default;
+}
+
+.cs-drp-day.is-today:not(.is-in-range) {
+  background: var(--color-background-calendar-current-date-4z244f, #f3f3f7);
+  border-radius: var(--border-radius-item-mitz8h, 8px);
+  font-weight: var(--font-weight-bold-xpar9m, 700);
 }
 
 .cs-drp-day.is-in-range {
-  background: var(--color-background-item-selected-dotkup, #f0fbff);
-  border-radius: 0;
+  z-index: 1;
+  background: var(--color-background-dropdown-item-selected-jwgsiw, #f0fbff);
+  font-weight: var(--font-weight-bold-xpar9m, 700);
 }
 
-.cs-drp-day.is-edge {
-  background: var(--color-border-item-selected-7104rh, #006ce0);
-  color: #ffffff;
-  font-weight: 700;
+.cs-drp-day.is-in-range.is-range-border-top::after {
+  border-block-start: var(--border-item-width-pyfg4s, 2px) solid var(--color-background-control-checked-ksqwhc, #006ce0);
+}
+
+.cs-drp-day.is-in-range.is-range-border-bottom::after {
+  border-block-end: var(--border-item-width-pyfg4s, 2px) solid var(--color-background-control-checked-ksqwhc, #006ce0);
+}
+
+.cs-drp-day.is-in-range.is-range-border-left::after {
+  border-inline-start: var(--border-item-width-pyfg4s, 2px) solid var(--color-background-control-checked-ksqwhc, #006ce0);
+}
+
+.cs-drp-day.is-in-range.is-range-border-right::after {
+  border-inline-end: var(--border-item-width-pyfg4s, 2px) solid var(--color-background-control-checked-ksqwhc, #006ce0);
+}
+
+.cs-drp-day.is-in-range.is-range-border-top.is-range-border-left,
+.cs-drp-day.is-in-range.is-range-border-top.is-range-border-left::after {
+  border-start-start-radius: var(--border-radius-item-mitz8h, 8px);
+}
+
+.cs-drp-day.is-in-range.is-range-border-top.is-range-border-right,
+.cs-drp-day.is-in-range.is-range-border-top.is-range-border-right::after {
+  border-start-end-radius: var(--border-radius-item-mitz8h, 8px);
+}
+
+.cs-drp-day.is-in-range.is-range-border-bottom.is-range-border-left,
+.cs-drp-day.is-in-range.is-range-border-bottom.is-range-border-left::after {
+  border-end-start-radius: var(--border-radius-item-mitz8h, 8px);
+}
+
+.cs-drp-day.is-in-range.is-range-border-bottom.is-range-border-right,
+.cs-drp-day.is-in-range.is-range-border-bottom.is-range-border-right::after {
+  border-end-end-radius: var(--border-radius-item-mitz8h, 8px);
+}
+
+.cs-drp-day.is-edge,
+.cs-drp-day.is-edge:hover:not(:disabled) {
+  z-index: 3;
+  font-weight: var(--font-weight-bold-xpar9m, 700);
+}
+
+.cs-drp-day.is-edge::after,
+.cs-drp-day.is-edge:hover:not(:disabled)::after {
+  background: var(--color-background-control-checked-ksqwhc, #006ce0);
+  border: var(--border-item-width-pyfg4s, 2px) solid var(--color-background-control-checked-ksqwhc, #006ce0);
+  z-index: 1;
+}
+
+.cs-drp-day.is-edge > .cs-drp-day-inner,
+.cs-drp-day.is-edge:hover:not(:disabled) > .cs-drp-day-inner {
+  color: var(--color-text-calendar-date-selected-adki4w, #ffffff);
 }
 
 .cs-drp-day.is-disabled {
-  color: var(--color-text-interactive-disabled-tuxgxq, #b4b4bb);
-  opacity: 0.5;
+  color: var(--color-text-dropdown-item-disabled-2udtn0, #b4b4bb);
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -797,6 +945,7 @@ onBeforeUnmount(() => {
 }
 
 .cs-drp-footer {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -808,5 +957,51 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .cs-drp-popover {
+    inline-size: min(296px, calc(100vw - 16px));
+  }
+  .cs-drp-body {
+    flex-direction: column;
+  }
+  .cs-drp-presets {
+    inline-size: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-inline-end: none;
+    border-block-end: 1px solid var(--color-border-divider-default-diwd4w, #e9ebed);
+  }
+  .cs-drp-presets-title {
+    display: none;
+  }
+  .cs-drp-main {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .cs-drp-calendars {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .cs-drp-month {
+    inline-size: 100%;
+    max-inline-size: none;
+    margin-inline: 0;
+  }
+  .cs-drp-month--right {
+    display: none;
+  }
+  .cs-drp-month--left .cs-drp-nav-spacer {
+    display: none;
+  }
+  .cs-drp-month--left .cs-drp-nav-btn.cs-drp-mobile-next {
+    display: inline-flex;
+  }
+  .cs-drp-inputs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
 }
 </style>

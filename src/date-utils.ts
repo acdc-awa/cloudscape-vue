@@ -114,12 +114,23 @@ export function getWeekdayHeaders(startOfWeek = 1): string[] {
   return Array.from({ length: 7 }, (_, i) => WEEKDAY_LABELS[(start + i) % 7])
 }
 
-export function getMonthCalendarGrid(year: number, month: number, startOfWeek = 1): CalendarCell[] {
+export function getMonthCalendarGrid(
+  year: number,
+  month: number,
+  startOfWeek = 1,
+  padAtStart = false
+): CalendarCell[] {
   const firstDay = new Date(year, month, 1)
   const firstWeekday = firstDay.getDay()
   const start = ((startOfWeek % 7) + 7) % 7
   const leading = (firstWeekday - start + 7) % 7
-  const gridStart = new Date(year, month, 1 - leading)
+  let extraWeeksBefore = 0
+  if (padAtStart) {
+    const daysInMonth = new Date(year, month + 1, 0).getDate()
+    const rowsUsed = Math.ceil((leading + daysInMonth) / 7)
+    extraWeeksBefore = Math.max(0, 6 - rowsUsed)
+  }
+  const gridStart = new Date(year, month, 1 - leading - extraWeeksBefore * 7)
   const today = new Date()
 
   const cells: CalendarCell[] = []

@@ -171,16 +171,29 @@ function updatePosition() {
   const el = triggerRef.value
   if (!el) return
   const rect = el.getBoundingClientRect()
-  const panelHeight = withTime.value ? 372 : 324
-  const panelWidth = 280
-  const spaceBelow = window.innerHeight - rect.bottom
-  const openAbove = spaceBelow < panelHeight && rect.top > panelHeight
-  const top = openAbove ? Math.max(8, rect.top - panelHeight - 4) : rect.bottom + 4
-  const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - panelWidth - 8))
+  const margin = 8
+  const gap = 4
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const popEl = popoverRef.value
+  const panelWidth = Math.min(vw - margin * 2, popEl?.offsetWidth || 280)
+  const measuredHeight = popEl?.scrollHeight || (withTime.value ? 372 : 324)
+
+  const spaceBelow = vh - rect.bottom - margin - gap
+  const spaceAbove = rect.top - margin - gap
+  const openAbove = spaceBelow < measuredHeight && spaceAbove > spaceBelow
+  const availableHeight = Math.max(180, openAbove ? spaceAbove : spaceBelow)
+  const effectiveHeight = Math.min(measuredHeight, availableHeight)
+
+  let top = openAbove ? rect.top - effectiveHeight - gap : rect.bottom + gap
+  top = Math.min(Math.max(margin, top), Math.max(margin, vh - effectiveHeight - margin))
+  const left = Math.min(Math.max(margin, rect.left), Math.max(margin, vw - panelWidth - margin))
+
   popoverStyle.value = {
     position: 'fixed',
-    top: `${top}px`,
-    left: `${left}px`,
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    maxBlockSize: `${Math.floor(Math.min(vh - margin * 2, availableHeight))}px`,
     zIndex: '2100',
   }
 }
@@ -532,6 +545,9 @@ const activeSelectedDate = computed(() => (withTime.value ? draftDate.value : pa
 
 .cs-date-picker-popover {
   inline-size: 280px;
+  max-inline-size: calc(100vw - 16px);
+  max-block-size: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 12px;
   background: var(--color-background-container-content-mjfil9, #ffffff);
   color: var(--color-text-body-default-b2us04, #0f141a);
@@ -605,40 +621,59 @@ const activeSelectedDate = computed(() => (withTime.value ? draftDate.value : pa
 }
 
 .cs-cal-day {
+  position: relative;
   block-size: 32px;
-  border: 1px solid transparent;
-  border-radius: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-item-mitz8h, 8px);
   background: transparent;
-  color: var(--color-text-body-default-b2us04, #0f141a);
+  color: var(--color-text-dropdown-item-default-u2mfqy, #0f141a);
   font-size: 13px;
   font-family: inherit;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  outline: none;
 }
 
-.cs-cal-day:hover:not(:disabled) {
+.cs-cal-day::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  border-radius: var(--border-radius-item-mitz8h, 8px);
+}
+
+.cs-cal-day:hover:not(:disabled):not(.is-selected) {
+  color: var(--color-text-calendar-date-hover-bc1v6m, #0f141a);
   background: var(--color-background-dropdown-item-hover-pvfsrg, #f3f3f7);
 }
 
+.cs-cal-day:hover:not(:disabled):not(.is-selected)::after {
+  border: var(--border-item-width-pyfg4s, 2px) solid var(--color-border-dropdown-item-hover-y2b7z1, #8c8c94);
+}
+
 .cs-cal-day.is-outside {
-  color: var(--color-text-interactive-disabled-tuxgxq, #9ba7b6);
+  color: var(--color-text-dropdown-item-disabled-2udtn0, #b4b4bb);
 }
 
 .cs-cal-day.is-today:not(.is-selected) {
-  border-color: var(--color-border-item-selected-7104rh, #006ce0);
-  font-weight: 700;
+  background: var(--color-background-calendar-current-date-4z244f, #f3f3f7);
+  font-weight: var(--font-weight-bold-xpar9m, 700);
 }
 
-.cs-cal-day.is-selected {
-  background: var(--color-border-item-selected-7104rh, #006ce0);
-  color: #ffffff;
-  font-weight: 700;
+.cs-cal-day.is-selected,
+.cs-cal-day.is-selected:hover:not(:disabled) {
+  background: var(--color-background-control-checked-ksqwhc, #006ce0);
+  color: var(--color-text-calendar-date-selected-adki4w, #ffffff);
+  font-weight: var(--font-weight-bold-xpar9m, 700);
 }
 
 .cs-cal-day.is-disabled {
-  color: var(--color-text-interactive-disabled-tuxgxq, #b4b4bb);
+  color: var(--color-text-dropdown-item-disabled-2udtn0, #b4b4bb);
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -651,24 +686,42 @@ const activeSelectedDate = computed(() => (withTime.value ? draftDate.value : pa
 }
 
 .cs-cal-month {
+  position: relative;
   block-size: 36px;
-  border: 1px solid transparent;
-  border-radius: 6px;
+  border: 0;
+  border-radius: var(--border-radius-item-mitz8h, 8px);
   background: transparent;
-  color: var(--color-text-body-default-b2us04, #0f141a);
+  color: var(--color-text-dropdown-item-default-u2mfqy, #0f141a);
   font-size: 13px;
   font-family: inherit;
   cursor: pointer;
+  box-sizing: border-box;
+  outline: none;
 }
 
-.cs-cal-month:hover:not(:disabled) {
+.cs-cal-month::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  border-radius: var(--border-radius-item-mitz8h, 8px);
+}
+
+.cs-cal-month:hover:not(:disabled):not(.is-selected) {
+  color: var(--color-text-calendar-date-hover-bc1v6m, #0f141a);
   background: var(--color-background-dropdown-item-hover-pvfsrg, #f3f3f7);
 }
 
-.cs-cal-month.is-selected {
-  background: var(--color-border-item-selected-7104rh, #006ce0);
-  color: #ffffff;
-  font-weight: 700;
+.cs-cal-month:hover:not(:disabled):not(.is-selected)::after {
+  border: var(--border-item-width-pyfg4s, 2px) solid var(--color-border-dropdown-item-hover-y2b7z1, #8c8c94);
+}
+
+.cs-cal-month.is-selected,
+.cs-cal-month.is-selected:hover:not(:disabled) {
+  background: var(--color-background-control-checked-ksqwhc, #006ce0);
+  color: var(--color-text-calendar-date-selected-adki4w, #ffffff);
+  font-weight: var(--font-weight-bold-xpar9m, 700);
 }
 
 .cs-cal-month.is-disabled {

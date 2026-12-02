@@ -107,6 +107,14 @@ export { default as CsModal } from './Modal.vue'
 export { default as CsDrawer } from './Drawer.vue'
 export { default as CsPopover } from './Popover.vue'
 export { default as CsTextFilter } from './TextFilter.vue'
+export { default as CsPropertyFilter } from './PropertyFilter.vue'
+export type {
+  PropertyFilterOperator,
+  PropertyFilterToken,
+  PropertyFilterQuery,
+  PropertyFilterOption,
+  PropertyFilterProperty,
+} from './property-filter-types'
 export { default as CsTable } from './Table.vue'
 export { default as CsList } from './List.vue'
 export type { RowDensity } from './list-density'
