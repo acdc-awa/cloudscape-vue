@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import {
+  CsButtonDropdown,
   CsButtonGroup,
   CsDatePicker,
   CsDateRangePicker,
@@ -322,5 +323,40 @@ describe('CsButtonGroup', () => {
     await btns[1].trigger('click')
     expect(wrapper.emitted('itemClick')?.[0]?.[0]).toEqual({ id: 'theme' })
     expect(wrapper.emitted('itemClick')?.[1]?.[0]).toEqual({ id: 'pin', pressed: true })
+  })
+})
+
+describe('CsButtonDropdown', () => {
+  it('emits itemClick once with detail object and select/command once with id (no duplicate kebab-case conflict)', async () => {
+    const receivedItemClicks: unknown[] = []
+    const receivedSelects: unknown[] = []
+    const wrapper = mount(CsButtonDropdown, {
+      attachTo: document.body,
+      props: {
+        text: '操作',
+        items: [
+          { id: 'START', text: '启动' },
+          { id: 'CLEAR_ACCOUNT', text: '清空账号' },
+        ],
+        onItemClick: (detail: unknown) => {
+          receivedItemClicks.push(detail)
+        },
+        onSelect: (id: unknown) => {
+          receivedSelects.push(id)
+        },
+      },
+    })
+
+    await wrapper.find('button').trigger('click')
+    const menuItems = document.body.querySelectorAll('[role="menuitem"]')
+    expect(menuItems.length).toBe(2)
+    ;(menuItems[1] as HTMLElement).click()
+
+    expect(receivedItemClicks).toHaveLength(1)
+    expect(receivedItemClicks[0]).toEqual({ id: 'CLEAR_ACCOUNT' })
+    expect(receivedSelects).toEqual(['CLEAR_ACCOUNT'])
+    expect(wrapper.emitted('item-click')).toBeUndefined()
+
+    wrapper.unmount()
   })
 })

@@ -115,7 +115,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'select', id: string | number): void
   (e: 'command', id: string | number): void
-  (e: 'item-click', id: string | number): void
   (e: 'itemClick', detail: ButtonDropdownItemClickDetail, event: MouseEvent): void
   (e: 'itemFollow', detail: ButtonDropdownItemClickDetail, event: MouseEvent): void
   (e: 'mainActionClick', event: MouseEvent): void
@@ -284,7 +283,6 @@ function choose(item: ButtonDropdownItem, event: MouseEvent) {
   emit('itemClick', detail, event)
   emit('select', item.id)
   emit('command', item.id)
-  emit('item-click', item.id)
   closePanel(false)
 }
 
