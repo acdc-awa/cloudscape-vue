@@ -1,6 +1,6 @@
 {
   "name": "@acdc-awa/cloudscape-vue",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Vue 3 port of AWS Cloudscape Design System components, including official visual-refresh-toolbar AppLayout and Board components.",
   "type": "module",
   "license": "Apache-2.0",
