@@ -1699,4 +1699,34 @@ export const CS: Record<string, Record<string, string>> = {
       "portal-overlay-contents": "awsui_portal-overlay-contents_155yk_1825q_135",
       "portal-overlay-disabled": "awsui_portal-overlay-disabled_155yk_1825q_131"
   },
+  "multiselect": {
+    "root": "awsui_root_f8g6q_1mjae_9",
+    "embedded": "awsui_embedded_f8g6q_1mjae_41",
+    "tokens": "awsui_tokens_f8g6q_1mjae_74",
+    "dropdown-header": "awsui_dropdown-header_f8g6q_1mjae_78",
+    "dropdown-footer": "awsui_dropdown-footer_f8g6q_1mjae_84"
+  },
+  "token": {
+    "root": "awsui_root_1i2wg_5dg6l_17",
+    "dismiss-button": "awsui_dismiss-button_1i2wg_5dg6l_49",
+    "dismiss-button-inline": "awsui_dismiss-button-inline_1i2wg_5dg6l_90",
+    "icon": "awsui_icon_1i2wg_5dg6l_96",
+    "icon-inline": "awsui_icon-inline_1i2wg_5dg6l_102",
+    "token-normal": "awsui_token-normal_1i2wg_5dg6l_107",
+    "token-inline": "awsui_token-inline_1i2wg_5dg6l_114",
+    "token-option-inline": "awsui_token-option-inline_1i2wg_5dg6l_140",
+    "token-box": "awsui_token-box_1i2wg_5dg6l_144",
+    "token-box-without-dismiss": "awsui_token-box-without-dismiss_1i2wg_5dg6l_163",
+    "token-box-inline": "awsui_token-box-inline_1i2wg_5dg6l_167",
+    "disable-padding": "awsui_disable-padding_1i2wg_5dg6l_187",
+    "token-box-readonly": "awsui_token-box-readonly_1i2wg_5dg6l_194",
+    "token-box-disabled": "awsui_token-box-disabled_1i2wg_5dg6l_195"
+  },
+  "token-group": {
+    "root": "awsui_root_dm8gx_km9eg_14",
+    "has-items": "awsui_has-items_dm8gx_km9eg_45",
+    "no-padding": "awsui_no-padding_dm8gx_km9eg_45",
+    "dismiss-button": "awsui_dismiss-button_dm8gx_km9eg_9",
+    "token": "awsui_token_dm8gx_km9eg_10"
+  }
 }

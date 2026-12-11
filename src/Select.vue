@@ -78,7 +78,8 @@ const dropdownRef = ref<HTMLElement | null>(null)
 const filterRef = ref<InstanceType<typeof Input> | null>(null)
 const open = ref(false)
 const filterText = ref('')
-const highlighted = ref(0)
+const highlighted = ref(-1)
+const isKeyboard = ref(false)
 const dropdownStyle = ref<Record<string, string>>({})
 
 const fieldContext = useFormFieldContext(() => ({
@@ -200,6 +201,11 @@ function isSelected(value: string | number) {
   return displayValues.value.includes(value)
 }
 
+function isOptionSelectedAt(index: number): boolean {
+  const opt = visibleOptions.value[index]
+  return Boolean(opt && isSelected(opt.value))
+}
+
 function updatePosition() {
   const trigger = triggerRef.value ?? rootRef.value?.querySelector('button')
   if (!trigger) return
@@ -221,14 +227,19 @@ function updatePosition() {
   }
 }
 
-function openDropdown() {
+function openDropdown(viaKeyboard = false) {
   if (props.disabled || props.readOnly || open.value) return
   open.value = true
   filterText.value = ''
-  highlighted.value = Math.max(
-    0,
-    visibleOptions.value.findIndex((option) => isSelected(option.value))
-  )
+  isKeyboard.value = viaKeyboard
+  if (viaKeyboard) {
+    highlighted.value = Math.max(
+      0,
+      visibleOptions.value.findIndex((option) => isSelected(option.value))
+    )
+  } else {
+    highlighted.value = -1
+  }
   emit('visible-change', true)
   nextTick(() => {
     updatePosition()
@@ -241,6 +252,8 @@ function openDropdown() {
 function closeDropdown() {
   if (!open.value) return
   open.value = false
+  highlighted.value = -1
+  isKeyboard.value = false
   emit('visible-change', false)
   window.removeEventListener('scroll', updatePosition, true)
   window.removeEventListener('resize', updatePosition)
@@ -292,11 +305,23 @@ function clearSelection() {
 function moveHighlight(delta: number) {
   const count = visibleOptions.value.length
   if (!count) return
+  isKeyboard.value = true
   highlighted.value = (highlighted.value + delta + count) % count
   nextTick(() => {
     const items = dropdownRef.value?.querySelectorAll<HTMLElement>('[role="option"]')
     items?.[highlighted.value]?.scrollIntoView({ block: 'nearest' })
   })
+}
+
+function onOptionMouseEnter(index: number, disabled?: boolean) {
+  if (disabled) return
+  isKeyboard.value = false
+  highlighted.value = index
+}
+
+function onListMouseLeave() {
+  if (isKeyboard.value) return
+  highlighted.value = -1
 }
 
 function onTriggerKeydown(event: KeyboardEvent) {
@@ -305,13 +330,13 @@ function onTriggerKeydown(event: KeyboardEvent) {
     case 'ArrowDown':
     case 'ArrowUp':
       event.preventDefault()
-      if (!open.value) openDropdown()
+      if (!open.value) openDropdown(true)
       else moveHighlight(event.key === 'ArrowDown' ? 1 : -1)
       break
     case 'Enter':
     case ' ':
       event.preventDefault()
-      if (!open.value) openDropdown()
+      if (!open.value) openDropdown(true)
       else {
         const option = visibleOptions.value[highlighted.value]
         if (option) choose(option)
@@ -456,6 +481,7 @@ defineExpose({
               :class="CS['internal/components/options-list']['options-list']"
               role="listbox"
               :aria-multiselectable="multiple || undefined"
+              @mouseleave="onListMouseLeave"
             >
               <li
                 v-for="(option, index) in visibleOptions"
@@ -465,12 +491,22 @@ defineExpose({
                 :aria-disabled="option.disabled || undefined"
                 :class="[
                   CS['internal/components/selectable-item']['selectable-item'],
+                  CS['internal/components/selectable-item']['visual-refresh'],
                   CS['internal/components/selectable-item']['option-content'],
                   isSelected(option.value) && CS['internal/components/selectable-item'].selected,
+                  isSelected(option.value) &&
+                    isOptionSelectedAt(index - 1) &&
+                    CS['internal/components/selectable-item']['previous-item-selected'],
+                  isSelected(option.value) &&
+                    isOptionSelectedAt(index + 1) &&
+                    CS['internal/components/selectable-item']['next-item-selected'],
                   index === highlighted && CS['internal/components/selectable-item'].highlighted,
+                  index === highlighted &&
+                    isKeyboard &&
+                    CS['internal/components/selectable-item']['is-keyboard'],
                   option.disabled && CS['internal/components/selectable-item'].disabled,
                 ]"
-                @mouseenter="highlighted = index"
+                @mouseenter="onOptionMouseEnter(index, option.disabled)"
                 @click="choose(option)"
               >
                 <div :class="CS['internal/components/selectable-item']['selectable-item-content']">

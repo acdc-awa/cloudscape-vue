@@ -77,6 +77,7 @@ export { default as CsTextarea } from './Textarea.vue'
 export type { TextareaResize } from './Textarea.vue'
 export { default as CsInputNumber } from './InputNumber.vue'
 export { default as CsSelect } from './Select.vue'
+export { default as CsMultiselect } from './Multiselect.vue'
 export { default as CsOption } from './Option.vue'
 export { default as CsDatePicker } from './DatePicker.vue'
 export type { DatePickerType, DatePickerGranularity } from './DatePicker.vue'
@@ -141,6 +142,13 @@ export type { KeyValuePair } from './KeyValuePairs.vue'
 export type { TableColumn, TableSortingColumn, TableSortingChangeDetail } from './Table.vue'
 export type { TableReorderDetail } from './table-row-drag'
 export type { SelectOption } from './Select.vue'
+export type {
+  MultiselectOption,
+  MultiselectOptionGroup,
+  MultiselectOptionOrGroup,
+  MultiselectFilteringType,
+  MultiselectI18nStrings,
+} from './Multiselect.vue'
 export type { CheckboxGroupOption } from './CheckboxGroup.vue'
 export type { LinkFollowDetail } from './Link.vue'
 export type {
