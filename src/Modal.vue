@@ -57,6 +57,8 @@ const headerId = `modal-header-${Math.random().toString(36).slice(2)}`
 /** 本实例是否持有滚动锁；隐藏实例（visible=false）不得释放别人的锁。 */
 let scrollLocked = false
 let popOverlay: (() => void) | null = null
+let overlayMouseDownTarget: EventTarget | null = null
+let overlayMouseUpTarget: EventTarget | null = null
 
 const rootClasses = computed(() => cx(CS.modal.root, CS.modal.refresh, 'cs-modal-root'))
 const focusLockClasses = computed(() => cx(CS.modal['focus-lock'], CS.modal['position-center']))
@@ -83,6 +85,31 @@ const footerClasses = computed(() => cx(CS.modal.footer, CS.modal['footer--round
 function close() {
   emit('update:visible', false)
   emit('close')
+}
+
+function onOverlayMouseDown(event: MouseEvent) {
+  overlayMouseDownTarget = event.target
+  overlayMouseUpTarget = null
+  // 与上游 Cloudscape Modal 一致：遮罩不能持焦，避免按下遮罩导致弹窗内失焦
+  if (event.target === event.currentTarget) {
+    event.preventDefault()
+  }
+}
+
+function onOverlayMouseUp(event: MouseEvent) {
+  overlayMouseUpTarget = event.target
+}
+
+function onOverlayClick(event: MouseEvent) {
+  const overlay = event.currentTarget
+  const startedOnOverlay = overlayMouseDownTarget === overlay
+  const endedOnOverlay = overlayMouseUpTarget === null || overlayMouseUpTarget === overlay
+  overlayMouseDownTarget = null
+  overlayMouseUpTarget = null
+  if (!props.closeOnClickOverlay) return
+  if (event.target === overlay && startedOnOverlay && endedOnOverlay) {
+    close()
+  }
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -120,6 +147,8 @@ function lockScroll() {
 }
 
 function unlockScroll() {
+  overlayMouseDownTarget = null
+  overlayMouseUpTarget = null
   if (!scrollLocked) return
   scrollLocked = false
   unlockBodyScroll()
@@ -164,7 +193,9 @@ onBeforeUnmount(unlockScroll)
       aria-modal="true"
       :aria-labelledby="headerId"
       :style="zIndex !== undefined ? { zIndex } : undefined"
-      @click.self="closeOnClickOverlay && close()"
+      @mousedown="onOverlayMouseDown"
+      @mouseup="onOverlayMouseUp"
+      @click="onOverlayClick"
     >
       <div :class="focusLockClasses">
         <div ref="dialogRef" :class="dialogClasses">
