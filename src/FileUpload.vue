@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from './Button.vue'
 import Icon from './Icon.vue'
+import { useFormFieldContext } from './form-field-context'
 
 export type FileUploadDropzoneMode = 'auto' | 'always' | 'none'
 export type FileUploadTokenAlignment = 'vertical' | 'horizontal'
@@ -24,6 +25,7 @@ const props = withDefaults(
     accept?: string
     disabled?: boolean
     invalid?: boolean
+    warning?: boolean
     dropzone?: FileUploadDropzoneMode
     buttonText?: string
     dropzoneText?: string
@@ -41,7 +43,10 @@ const props = withDefaults(
     tokenLimit?: number
     fileTokenAlignment?: FileUploadTokenAlignment
     hideTokens?: boolean
+    controlId?: string
     ariaLabel?: string
+    ariaLabelledby?: string
+    ariaDescribedby?: string
     i18nStrings?: FileUploadI18nStrings
   }>(),
   {
@@ -49,7 +54,8 @@ const props = withDefaults(
     multiple: false,
     accept: undefined,
     disabled: false,
-    invalid: false,
+    invalid: undefined,
+    warning: undefined,
     dropzone: 'auto',
     buttonText: undefined,
     dropzoneText: undefined,
@@ -67,10 +73,25 @@ const props = withDefaults(
     tokenLimit: undefined,
     fileTokenAlignment: 'vertical',
     hideTokens: false,
+    controlId: undefined,
     ariaLabel: undefined,
+    ariaLabelledby: undefined,
+    ariaDescribedby: undefined,
     i18nStrings: undefined,
   }
 )
+
+const fieldContext = useFormFieldContext(() => ({
+  controlId: props.controlId,
+  invalid: props.invalid,
+  warning: props.warning,
+  ariaLabel: props.ariaLabel,
+  ariaLabelledby: props.ariaLabelledby,
+  ariaDescribedby: props.ariaDescribedby,
+}))
+
+const isInvalid = computed(() => Boolean(fieldContext.value.invalid || props.errorText))
+const isWarning = computed(() => Boolean(!isInvalid.value && (fieldContext.value.warning || props.warningText)))
 
 const emit = defineEmits<{
   (e: 'update:modelValue', files: File[]): void
@@ -272,15 +293,19 @@ defineExpose({
 </script>
 
 <template>
-  <div class="cs-file-upload" :class="{ 'is-disabled': disabled, 'is-invalid': invalid || Boolean(errorText) }">
+  <div class="cs-file-upload" :class="{ 'is-disabled': disabled, 'is-invalid': isInvalid, 'is-warning': isWarning }">
     <input
+      :id="fieldContext.controlId"
       ref="inputRef"
       class="cs-file-upload-native"
       type="file"
       :multiple="multiple"
       :accept="accept"
       :disabled="disabled"
-      :aria-label="ariaLabel || effectiveButtonText"
+      :aria-label="ariaLabel || (fieldContext.ariaLabelledby ? undefined : effectiveButtonText)"
+      :aria-labelledby="fieldContext.ariaLabelledby"
+      :aria-describedby="fieldContext.ariaDescribedby"
+      :aria-invalid="isInvalid ? 'true' : undefined"
       @change="onInputChange"
     />
 
@@ -450,6 +475,18 @@ defineExpose({
   color: var(--color-text-link-default-qabnuk, #006ce0);
   background: var(--color-background-item-selected-dotkup, #f0fbff);
   border-color: var(--color-border-item-selected-7104rh, #006ce0);
+}
+
+.cs-file-upload.is-invalid .cs-file-dropzone {
+  border-color: var(--color-text-status-error-ri38gt, #db0000);
+  border-inline-start: var(--border-invalid-width-b183os, 8px) solid
+    var(--color-text-status-error-ri38gt, #db0000);
+}
+
+.cs-file-upload.is-warning .cs-file-dropzone {
+  border-color: var(--color-text-status-warning-fabq6h, #855900);
+  border-inline-start: var(--border-invalid-width-b183os, 8px) solid
+    var(--color-text-status-warning-fabq6h, #855900);
 }
 
 .cs-file-dropzone-content {

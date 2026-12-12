@@ -14,15 +14,18 @@ import {
   CsFormField,
   CsHeader,
   CsInput,
+  CsInputNumber,
   CsKeyValuePairs,
   CsModal,
   CsPagination,
   CsPaginationBar,
   CsSelect,
+  CsSlider,
   CsSpaceBetween,
   CsStatusIndicator,
   CsTable,
   CsTabs,
+  CsTextarea,
   CsToggle,
   messageBox,
   toast,
@@ -64,6 +67,10 @@ const demoCode = ref(`{
 }`)
 
 const serviceName = ref('xpanel-edge-gateway')
+const validationPort = ref<number | null>(80)
+const validationSlider = ref(75)
+const validationNote = ref('')
+const validationRange = ref<DateRangeValue | null>(null)
 const selectedRegion = ref<string>('ap-northeast-1')
 const regionOptions: SelectOption[] = [
   { label: '亚太东北 (东京 ap-northeast-1)', value: 'ap-northeast-1' },
@@ -122,49 +129,100 @@ function onDropdownCommand(detail: ButtonDropdownItemClickDetail) {
 
     <CsTabs v-model="activeTabId" :tabs="tabs" aria-label="组件展示分组">
       <template v-if="activeTabId === 'controls'">
-        <CsContainer>
-          <template #header>
-            <CsHeader variant="h2" description="表单域上下文绑定、选择器、开关与弹窗反馈">
-              基础交互与表单控件
-            </CsHeader>
-          </template>
+        <CsSpaceBetween size="l">
+          <CsContainer>
+            <template #header>
+              <CsHeader variant="h2" description="表单域上下文绑定、选择器、开关与弹窗反馈">
+                基础交互与表单控件
+              </CsHeader>
+            </template>
 
-          <CsSpaceBetween size="m">
-            <CsColumnLayout :columns="2">
-              <CsFormField
-                label="服务标识符"
-                description="仅支持小写字母、数字与连字符"
-                constraint-text="长度 3 - 40 个字符"
-                :error-text="serviceName.trim().length < 3 ? '名称至少需要 3 个字符' : undefined"
-              >
-                <CsInput v-model="serviceName" placeholder="输入服务名称" clearable />
+            <CsSpaceBetween size="m">
+              <CsColumnLayout :columns="2">
+                <CsFormField
+                  label="服务标识符"
+                  description="仅支持小写字母、数字与连字符"
+                  constraint-text="长度 3 - 40 个字符"
+                  :error-text="serviceName.trim().length < 3 ? '名称至少需要 3 个字符' : undefined"
+                >
+                  <CsInput v-model="serviceName" placeholder="输入服务名称" clearable />
+                </CsFormField>
+
+                <CsFormField label="默认部署区域" description="选择下发目标集群所属地域">
+                  <CsSelect v-model="selectedRegion" :options="regionOptions" filterable />
+                </CsFormField>
+              </CsColumnLayout>
+
+              <CsFormField label="弹性扩缩容" description="高峰期自动扩容节点实例">
+                <CsToggle v-model="autoScale" label="启用基于 CPU 水位线的自动扩容" />
               </CsFormField>
 
-              <CsFormField label="默认部署区域" description="选择下发目标集群所属地域">
-                <CsSelect v-model="selectedRegion" :options="regionOptions" filterable />
-              </CsFormField>
-            </CsColumnLayout>
-
-            <CsFormField label="弹性扩缩容" description="高峰期自动扩容节点实例">
-              <CsToggle v-model="autoScale" label="启用基于 CPU 水位线的自动扩容" />
-            </CsFormField>
-
-            <CsSpaceBetween direction="horizontal" size="xs">
-              <CsButton variant="primary" @click="onSaveConfig">保存设置</CsButton>
-              <CsButton @click="modalVisible = true">打开 Modal 示例</CsButton>
-              <CsButtonDropdown
-                text="更多操作"
-                :items="[
-                  { id: 'sync', text: '同步配置到节点', iconName: 'refresh' },
-                  { id: 'export', text: '导出 JSON', iconName: 'download' },
-                  { id: 'delete', text: '清空缓存', danger: true, dividerBefore: true },
-                ]"
-                @item-click="onDropdownCommand"
-              />
-              <CsButton variant="danger-outline" @click="onDangerousReset">确认框测试</CsButton>
+              <CsSpaceBetween direction="horizontal" size="xs">
+                <CsButton variant="primary" @click="onSaveConfig">保存设置</CsButton>
+                <CsButton @click="modalVisible = true">打开 Modal 示例</CsButton>
+                <CsButtonDropdown
+                  text="更多操作"
+                  :items="[
+                    { id: 'sync', text: '同步配置到节点', iconName: 'refresh' },
+                    { id: 'export', text: '导出 JSON', iconName: 'download' },
+                    { id: 'delete', text: '清空缓存', danger: true, dividerBefore: true },
+                  ]"
+                  @item-click="onDropdownCommand"
+                />
+                <CsButton variant="danger-outline" @click="onDangerousReset">确认框测试</CsButton>
+              </CsSpaceBetween>
             </CsSpaceBetween>
-          </CsSpaceBetween>
-        </CsContainer>
+          </CsContainer>
+
+          <CsContainer>
+            <template #header>
+              <CsHeader
+                variant="h2"
+                description="所有输入类组件支持独立 invalid / warning prop，并自动继承外层 CsFormField 的 errorText / warningText"
+              >
+                校验状态（Warning / Invalid）
+              </CsHeader>
+            </template>
+
+            <CsColumnLayout :columns="2">
+              <CsSpaceBetween size="m">
+                <CsFormField label="输入框（Warning 联动）" warning-text="当前使用非标准端口，请确认防火墙已放行">
+                  <CsInputNumber v-model="validationPort" placeholder="输入端口号" />
+                </CsFormField>
+
+                <CsFormField label="多行文本（Warning）" warning-text="建议补充变更说明以便审计">
+                  <CsTextarea v-model="validationNote" placeholder="This is a placeholder" :rows="3" />
+                </CsFormField>
+
+                <CsFormField label="日期区间（Warning）" warning-text="跨度超过 30 天可能影响查询耗时">
+                  <CsDateRangePicker v-model="validationRange" />
+                </CsFormField>
+
+                <CsFormField label="阈值滑杆（Warning）" warning-text="已接近高负载预警水位">
+                  <CsSlider v-model="validationSlider" :min="0" :max="100" />
+                </CsFormField>
+              </CsSpaceBetween>
+
+              <CsSpaceBetween size="m">
+                <CsFormField label="输入框（Invalid 联动）" error-text="域名格式不合法，请重新输入">
+                  <CsInput model-value="bad host name" placeholder="example.com" />
+                </CsFormField>
+
+                <CsFormField label="多行文本（Invalid）" error-text="配置内容不能为空">
+                  <CsTextarea model-value="" placeholder="This is a placeholder" :rows="3" />
+                </CsFormField>
+
+                <CsFormField label="日期区间（Invalid）" error-text="请选择有效的起止时间">
+                  <CsDateRangePicker v-model="validationRange" />
+                </CsFormField>
+
+                <CsFormField label="阈值滑杆（Invalid）" error-text="超过允许上限">
+                  <CsSlider v-model="validationSlider" :min="0" :max="100" />
+                </CsFormField>
+              </CsSpaceBetween>
+            </CsColumnLayout>
+          </CsContainer>
+        </CsSpaceBetween>
       </template>
 
       <template v-else-if="activeTabId === 'data'">

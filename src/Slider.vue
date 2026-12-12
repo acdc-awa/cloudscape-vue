@@ -5,6 +5,7 @@
  * 沿用 vendored 的 slider/styles.scoped.css，不另写视觉。
  */
 import { computed, ref } from 'vue'
+import { useFormFieldContext } from './form-field-context'
 import { SLIDER } from './slider-classes'
 import { cx } from './utils'
 
@@ -16,7 +17,12 @@ const props = withDefaults(
     step?: number
     disabled?: boolean
     readOnly?: boolean
+    invalid?: boolean
+    warning?: boolean
+    controlId?: string
     ariaLabel?: string
+    ariaLabelledby?: string
+    ariaDescribedby?: string
     valueFormatter?: (value: number) => string
     hideFillLine?: boolean
   }>(),
@@ -27,11 +33,28 @@ const props = withDefaults(
     step: undefined,
     disabled: false,
     readOnly: false,
+    invalid: undefined,
+    warning: undefined,
+    controlId: undefined,
     ariaLabel: undefined,
+    ariaLabelledby: undefined,
+    ariaDescribedby: undefined,
     valueFormatter: undefined,
     hideFillLine: false,
   }
 )
+
+const fieldContext = useFormFieldContext(() => ({
+  controlId: props.controlId,
+  invalid: props.invalid,
+  warning: props.warning,
+  ariaLabel: props.ariaLabel,
+  ariaLabelledby: props.ariaLabelledby,
+  ariaDescribedby: props.ariaDescribedby,
+}))
+
+const isInvalid = computed(() => Boolean(fieldContext.value.invalid))
+const isWarning = computed(() => Boolean(fieldContext.value.warning && !fieldContext.value.invalid))
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: number): void
@@ -94,15 +117,38 @@ function onTrackPointer(event: PointerEvent) {
       />
       <div
         v-if="!hideFillLine"
-        :class="cx(SLIDER['slider-range'], active && SLIDER.active, disabled && SLIDER.disabled)"
+        :class="
+          cx(
+            SLIDER['slider-range'],
+            active && SLIDER.active,
+            isInvalid && SLIDER.error,
+            isWarning && SLIDER.warning,
+            active && isInvalid && SLIDER['error-active'],
+            active && isWarning && SLIDER['warning-active'],
+            disabled && SLIDER.disabled
+          )
+        "
         :style="{ '--awsui-slider-range-inline-size-ka4djm': `${percent}%` }"
       />
     </div>
     <input
+      :id="fieldContext.controlId"
       type="range"
       tabindex="0"
-      :class="cx(SLIDER.thumb, current <= min && SLIDER.min, current >= max && min < max && SLIDER.max)"
+      :class="
+        cx(
+          SLIDER.thumb,
+          current <= min && SLIDER.min,
+          current >= max && min < max && SLIDER.max,
+          isInvalid && SLIDER.error,
+          isWarning && SLIDER.warning,
+          disabled && SLIDER.disabled
+        )
+      "
       :aria-label="ariaLabel"
+      :aria-labelledby="fieldContext.ariaLabelledby"
+      :aria-describedby="fieldContext.ariaDescribedby"
+      :aria-invalid="isInvalid ? 'true' : undefined"
       :aria-valuetext="valueFormatter ? valueFormatter(current) : undefined"
       :min="min"
       :max="max"

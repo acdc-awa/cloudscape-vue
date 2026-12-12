@@ -9,6 +9,7 @@ import { openSearchPanel, search } from '@codemirror/search'
 import Button from '../Button.vue'
 import Icon from '../Icon.vue'
 import Spinner from '../Spinner.vue'
+import { useFormFieldContext } from '../form-field-context'
 import { createCloudscapeEditorTheme } from './theme'
 import type {
   CodeEditorDiagnostic,
@@ -36,6 +37,8 @@ const props = withDefaults(
     minHeight?: number
     resizable?: boolean
     readonly?: boolean
+    invalid?: boolean
+    warning?: boolean
     placeholder?: string
     loading?: boolean
     errorState?: string
@@ -51,7 +54,10 @@ const props = withDefaults(
     mode?: CodeEditorMode
     editTabLabel?: string
     previewTabLabel?: string
+    controlId?: string
     ariaLabel?: string
+    ariaLabelledby?: string
+    ariaDescribedby?: string
   }>(),
   {
     modelValue: '',
@@ -62,6 +68,8 @@ const props = withDefaults(
     minHeight: 160,
     resizable: true,
     readonly: false,
+    invalid: undefined,
+    warning: undefined,
     placeholder: '',
     loading: false,
     errorState: undefined,
@@ -77,9 +85,24 @@ const props = withDefaults(
     mode: undefined,
     editTabLabel: '编辑',
     previewTabLabel: '预览',
+    controlId: undefined,
     ariaLabel: '代码编辑器',
+    ariaLabelledby: undefined,
+    ariaDescribedby: undefined,
   }
 )
+
+const fieldContext = useFormFieldContext(() => ({
+  controlId: props.controlId,
+  invalid: props.invalid,
+  warning: props.warning,
+  ariaLabel: props.ariaLabel,
+  ariaLabelledby: props.ariaLabelledby,
+  ariaDescribedby: props.ariaDescribedby,
+}))
+
+const isInvalid = computed(() => Boolean(fieldContext.value.invalid))
+const isWarning = computed(() => Boolean(fieldContext.value.warning && !fieldContext.value.invalid))
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
@@ -421,12 +444,18 @@ defineExpose({
 
 <template>
   <div
+    :id="fieldContext.controlId"
     class="cs-code-editor"
     :class="{
       'is-dark': documentIsDark,
+      'is-invalid': isInvalid,
+      'is-warning': isWarning,
       'no-line-numbers': !lineNumbers,
       'font-sans': fontFamily === 'sans',
     }"
+    :aria-invalid="isInvalid ? 'true' : undefined"
+    :aria-labelledby="fieldContext.ariaLabelledby"
+    :aria-describedby="fieldContext.ariaDescribedby"
   >
     <!-- 顶部栏：仿 GitHub Release 编辑 / 预览单框切换 + 工具栏插槽 -->
     <div v-if="hasHeader" class="cs-ce-header">
@@ -610,6 +639,28 @@ defineExpose({
 .cs-code-editor:focus-within {
   border-color: var(--color-border-input-focused-ppoq5z, #006ce0);
   box-shadow: 0 0 0 1px var(--color-border-input-focused-ppoq5z, #006ce0);
+}
+
+.cs-code-editor.is-invalid {
+  border-color: var(--color-text-status-error-ri38gt, #db0000);
+  border-inline-start-width: var(--border-invalid-width-b183os, 8px);
+}
+
+.cs-code-editor.is-warning {
+  border-color: var(--color-text-status-warning-fabq6h, #855900);
+  border-inline-start-width: var(--border-invalid-width-b183os, 8px);
+}
+
+.cs-code-editor.is-invalid:focus-within {
+  border-color: var(--color-text-status-error-ri38gt, #db0000);
+  box-shadow: 0 0 0 var(--border-control-invalid-focus-ring-shadow-spread-bl5nmx, 2px)
+    var(--color-border-item-focused-sewkzn, #006ce0);
+}
+
+.cs-code-editor.is-warning:focus-within {
+  border-color: var(--color-text-status-warning-fabq6h, #855900);
+  box-shadow: 0 0 0 var(--border-control-invalid-focus-ring-shadow-spread-bl5nmx, 2px)
+    var(--color-border-item-focused-sewkzn, #006ce0);
 }
 
 /* 顶部栏（仿 GitHub Release Write / Preview） */

@@ -33,7 +33,12 @@ const props = withDefaults(
     readOnly?: boolean
     clearable?: boolean
     invalid?: boolean
+    warning?: boolean
+    controlId?: string
     ariaLabel?: string
+    ariaLabelledby?: string
+    ariaDescribedby?: string
+    ariaRequired?: boolean
     startOfWeek?: number
     style?: string | Record<string, string>
     disabledDate?: (date: Date) => boolean
@@ -50,8 +55,13 @@ const props = withDefaults(
     disabled: false,
     readOnly: false,
     clearable: true,
-    invalid: false,
+    invalid: undefined,
+    warning: undefined,
+    controlId: undefined,
     ariaLabel: undefined,
+    ariaLabelledby: undefined,
+    ariaDescribedby: undefined,
+    ariaRequired: false,
     startOfWeek: 1,
     style: undefined,
     disabledDate: undefined,
@@ -378,10 +388,15 @@ const activeSelectedDate = computed(() => (withTime.value ? draftDate.value : pa
         :model-value="inputDraft"
         :placeholder="effectivePlaceholder"
         :disabled="disabled"
-        :readonly="readOnly"
+        :read-only="readOnly"
         :clearable="clearable && !readOnly"
         :invalid="invalid"
+        :warning="warning"
+        :control-id="controlId"
         :aria-label="ariaLabel"
+        :aria-labelledby="ariaLabelledby"
+        :aria-describedby="ariaDescribedby"
+        :aria-required="ariaRequired"
         @update:model-value="onInputUpdate"
         @focus="onInputFocus"
         @blur="onInputBlur"

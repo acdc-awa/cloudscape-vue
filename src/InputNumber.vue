@@ -11,9 +11,17 @@ const props = withDefaults(
     precision?: number
     placeholder?: string
     disabled?: boolean
+    readOnly?: boolean
+    invalid?: boolean
+    warning?: boolean
     controls?: boolean
     size?: string
     style?: string | Record<string, string>
+    controlId?: string
+    ariaLabel?: string
+    ariaLabelledby?: string
+    ariaDescribedby?: string
+    ariaRequired?: boolean
   }>(),
   {
     modelValue: undefined,
@@ -23,9 +31,17 @@ const props = withDefaults(
     precision: undefined,
     placeholder: undefined,
     disabled: false,
+    readOnly: false,
+    invalid: undefined,
+    warning: undefined,
     controls: true,
     size: undefined,
     style: undefined,
+    controlId: undefined,
+    ariaLabel: undefined,
+    ariaLabelledby: undefined,
+    ariaDescribedby: undefined,
+    ariaRequired: false,
   }
 )
 
@@ -77,10 +93,18 @@ function onBlur() {
     :model-value="displayValue"
     :placeholder="placeholder"
     :disabled="disabled"
+    :read-only="readOnly"
+    :invalid="invalid"
+    :warning="warning"
     :min="min"
     :max="max"
     :step="step"
     :style="style"
+    :control-id="controlId"
+    :aria-label="ariaLabel"
+    :aria-labelledby="ariaLabelledby"
+    :aria-describedby="ariaDescribedby"
+    :aria-required="ariaRequired"
     @update:model-value="onUpdate"
     @blur="onBlur"
   />

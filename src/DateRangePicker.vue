@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Button from './Button.vue'
 import Icon from './Icon.vue'
+import { useFormFieldContext } from './form-field-context'
 import {
   addMonths,
   type CalendarCell,
@@ -69,8 +70,13 @@ const props = withDefaults(
     disabled?: boolean
     clearable?: boolean
     invalid?: boolean
+    warning?: boolean
     startOfWeek?: number
+    controlId?: string
     ariaLabel?: string
+    ariaLabelledby?: string
+    ariaDescribedby?: string
+    ariaRequired?: boolean
     style?: string | Record<string, string>
     disabledDate?: (date: Date) => boolean
   }>(),
@@ -82,13 +88,30 @@ const props = withDefaults(
     placeholder: '选择日期区间',
     disabled: false,
     clearable: true,
-    invalid: false,
+    invalid: undefined,
+    warning: undefined,
     startOfWeek: 1,
+    controlId: undefined,
     ariaLabel: undefined,
+    ariaLabelledby: undefined,
+    ariaDescribedby: undefined,
+    ariaRequired: false,
     style: undefined,
     disabledDate: undefined,
   }
 )
+
+const fieldContext = useFormFieldContext(() => ({
+  controlId: props.controlId,
+  invalid: props.invalid,
+  warning: props.warning,
+  ariaLabel: props.ariaLabel,
+  ariaLabelledby: props.ariaLabelledby,
+  ariaDescribedby: props.ariaDescribedby,
+}))
+
+const isInvalid = computed(() => Boolean(fieldContext.value.invalid))
+const isWarning = computed(() => Boolean(fieldContext.value.warning && !fieldContext.value.invalid))
 
 const effectivePresets = computed(() => props.presets ?? DEFAULT_PRESETS)
 
@@ -413,11 +436,16 @@ onBeforeUnmount(() => {
 <template>
   <div ref="triggerRef" class="cs-drp-root" :style="style">
     <button
+      :id="fieldContext.controlId"
       type="button"
       class="cs-drp-trigger"
-      :class="{ 'is-open': open, 'is-invalid': invalid, 'is-disabled': disabled }"
+      :class="{ 'is-open': open, 'is-invalid': isInvalid, 'is-warning': isWarning, 'is-disabled': disabled }"
       :disabled="disabled"
-      :aria-label="ariaLabel || placeholder"
+      :aria-label="ariaLabel || (fieldContext.ariaLabelledby ? undefined : placeholder)"
+      :aria-labelledby="fieldContext.ariaLabelledby"
+      :aria-describedby="fieldContext.ariaDescribedby"
+      :aria-invalid="isInvalid ? 'true' : undefined"
+      :aria-required="ariaRequired ? 'true' : undefined"
       :aria-expanded="open"
       @click="toggleOpen"
     >
@@ -614,7 +642,37 @@ onBeforeUnmount(() => {
 }
 
 .cs-drp-trigger.is-invalid {
-  border-color: var(--color-border-status-error-nczvil, #d91515);
+  color: var(--color-text-status-error-ri38gt, #db0000);
+  border-color: var(--color-text-status-error-ri38gt, #db0000);
+  border-inline-start-width: var(--border-invalid-width-b183os, 8px);
+  padding-inline-start: calc(
+    var(--space-field-horizontal-anki5k, 12px) -
+      (var(--border-invalid-width-b183os, 8px) - var(--border-width-field-2365x3, 1px))
+  );
+}
+
+.cs-drp-trigger.is-warning {
+  color: var(--color-text-status-warning-fabq6h, #855900);
+  border-color: var(--color-text-status-warning-fabq6h, #855900);
+  border-inline-start-width: var(--border-invalid-width-b183os, 8px);
+  padding-inline-start: calc(
+    var(--space-field-horizontal-anki5k, 12px) -
+      (var(--border-invalid-width-b183os, 8px) - var(--border-width-field-2365x3, 1px))
+  );
+}
+
+.cs-drp-trigger.is-invalid:focus-visible,
+.cs-drp-trigger.is-invalid.is-open {
+  border-color: var(--color-text-status-error-ri38gt, #db0000);
+  box-shadow: 0 0 0 var(--border-control-invalid-focus-ring-shadow-spread-bl5nmx, 2px)
+    var(--color-border-item-focused-sewkzn, #006ce0);
+}
+
+.cs-drp-trigger.is-warning:focus-visible,
+.cs-drp-trigger.is-warning.is-open {
+  border-color: var(--color-text-status-warning-fabq6h, #855900);
+  box-shadow: 0 0 0 var(--border-control-invalid-focus-ring-shadow-spread-bl5nmx, 2px)
+    var(--color-border-item-focused-sewkzn, #006ce0);
 }
 
 .cs-drp-trigger.is-disabled {
