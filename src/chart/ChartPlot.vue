@@ -795,9 +795,13 @@ function seriesClass(seriesTitle: string) {
   overflow: hidden !important;
 }
 
+/* Take the measured SVG out of normal flow so its explicit pixel width/height
+   never props open flex/grid ancestors and blocks shrinking after a resize. */
 .cs-chart-plot-area > svg {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   display: block;
-  max-width: 100%;
 }
 
 .cs-chart-empty {

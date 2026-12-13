@@ -46,6 +46,7 @@ const contentClasses = computed(() => cx(CS.container.content, props.fitHeight &
 const contentInnerClasses = computed(() =>
   cx(
     CS.container['content-inner'],
+    props.fitHeight && 'cs-container-content-inner-fit-height',
     !props.disableContentPaddings && CS.container['with-paddings'],
     !props.disableContentPaddings && (Boolean(slots.header) || Boolean(props.header)) && CS.container['with-header']
   )
@@ -80,3 +81,11 @@ const footerClasses = computed(() => cx(CS.container.footer, CS.container['with-
     </div>
   </div>
 </template>
+
+<style scoped>
+.cs-container-content-inner-fit-height {
+  min-block-size: 0;
+  min-inline-size: 0;
+  box-sizing: border-box;
+}
+</style>
