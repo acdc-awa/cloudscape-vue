@@ -62,6 +62,7 @@ const wrapperClasses = computed(() =>
   cx(
     CS['expandable-section'].wrapper,
     CS['expandable-section'][`wrapper-${props.variant}`],
+    iconAtEnd.value && CS['expandable-section']['header-icon-end'],
     isExpanded.value && CS['expandable-section']['wrapper-expanded'],
     !isExpanded.value &&
       !hasHeaderDescription.value &&

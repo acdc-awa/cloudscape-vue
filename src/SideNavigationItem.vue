@@ -178,11 +178,11 @@ function toggle() {
     </li>
     <li v-else :class="[listItemClasses, cs['list-item--group']]">
       <ExpandableSection
-        :class="cx(cs.section, cs.refresh)"
+        :class="cx(cs.section, cs.refresh, withIcons && cs['section--expand-icon-end'])"
         variant="footer"
         disable-content-paddings
         :expanded="isExpanded"
-        expand-icon-position="start"
+        :expand-icon-position="withIcons ? 'end' : 'start'"
         @change="toggle"
       >
         <template #header>

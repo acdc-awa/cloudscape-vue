@@ -115,7 +115,7 @@ const topUtilities = computed<TopNavigationUtility[]>(() => [
   {
     type: 'button',
     text: darkMode.value ? '浅色主题' : '深色主题',
-    iconName: 'settings',
+    iconName: 'light-dark',
     onClick: toggleDarkMode,
   },
   {
@@ -134,24 +134,49 @@ const topUtilities = computed<TopNavigationUtility[]>(() => [
   },
 ])
 
-const sideNavItems: SideNavigationItem[] = [
+const sideNavItems = computed<SideNavigationItem[]>(() => [
   {
     type: 'section',
     text: '核心能力验证',
     defaultExpanded: true,
     items: [
-      { type: 'link', text: 'Dashboard Board 看板', href: '#board' },
-      { type: 'link', text: '基础组件 & 图表', href: '#components' },
+      { type: 'link', text: 'Dashboard Board 看板', href: '#board', icon: 'grid-view' },
+      { type: 'link', text: '基础组件 & 图表', href: '#components', icon: 'list-view' },
     ],
   },
   { type: 'divider' },
   {
-    type: 'link',
-    text: '打开组件调色板',
-    href: '#open-palette',
-    icon: 'add-plus',
+    type: 'section',
+    text: '快捷抽屉',
+    defaultExpanded: true,
+    items: [
+      {
+        type: 'link',
+        text: `组件调色板 (${availablePaletteItems.value.length})`,
+        href: '#open-palette',
+        icon: 'add-plus',
+      },
+      {
+        type: 'link',
+        text: unreadCount.value > 0 ? `系统通知 (${unreadCount.value})` : '系统通知',
+        href: '#open-notifications',
+        icon: 'notification',
+      },
+      {
+        type: 'link',
+        text: '帮助与快捷键',
+        href: '#open-tools',
+        icon: 'status-info',
+      },
+      {
+        type: 'link',
+        text: 'Legacy Docked Drawer',
+        href: '#open-legacy-drawer',
+        icon: 'side-bar',
+      },
+    ],
   },
-]
+])
 
 const breadcrumbs = computed(() => [
   { text: 'Cloudscape Vue', href: '#board' },
@@ -172,6 +197,12 @@ function onNavFollow(detail: { href: string }, event: MouseEvent) {
   else if (detail.href === '#open-palette') {
     activePage.value = 'board'
     activeDrawerId.value = 'add-widget'
+  } else if (detail.href === '#open-notifications') {
+    activeDrawerId.value = 'notifications'
+  } else if (detail.href === '#open-tools') {
+    toolsOpen.value = true
+  } else if (detail.href === '#open-legacy-drawer') {
+    legacyDrawerOpen.value = !legacyDrawerOpen.value
   }
 }
 
