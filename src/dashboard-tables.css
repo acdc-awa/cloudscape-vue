@@ -29,6 +29,7 @@
 
 .cs-cloudscape-table {
   inline-size: 100%;
+  min-inline-size: 0;
   background: transparent;
 }
 
@@ -126,6 +127,8 @@
 .cs-cloudscape-table [class*='awsui_wrapper_'] {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
+  /* 覆盖官方表 wrapper 的 scrollbar-width: none；Chromium 121+ 须为 auto 才会启用 ::-webkit-scrollbar */
+  scrollbar-width: auto !important;
 }
 
 @supports not selector(::-webkit-scrollbar) {

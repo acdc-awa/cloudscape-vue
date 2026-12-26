@@ -141,10 +141,24 @@ function parsePxWidth(value?: number | string): number | null {
 }
 
 const tableStyle = computed(() => {
-  if (!props.fixedLayout) return undefined
-  let minTotal = showDragColumn.value ? DRAG_COL_WIDTH_PX : 0
-  for (const col of props.columns) {
-    minTotal += parsePxWidth(col.width) ?? parsePxWidth(col.minWidth) ?? FIXED_DEFAULT_COL_MIN_WIDTH_PX
+  let minTotal = 0
+  if (props.fixedLayout) {
+    minTotal = showDragColumn.value ? DRAG_COL_WIDTH_PX : 0
+    for (const col of props.columns) {
+      minTotal += parsePxWidth(col.width) ?? parsePxWidth(col.minWidth) ?? FIXED_DEFAULT_COL_MIN_WIDTH_PX
+    }
+  } else {
+    let hasExplicitPx = false
+    for (const col of props.columns) {
+      const px = parsePxWidth(col.width) ?? parsePxWidth(col.minWidth)
+      if (px !== null) {
+        hasExplicitPx = true
+        minTotal += px
+      }
+    }
+    if (hasExplicitPx && showDragColumn.value) {
+      minTotal += DRAG_COL_WIDTH_PX
+    }
   }
   return minTotal > 0 ? { minWidth: `${minTotal}px` } : undefined
 })
