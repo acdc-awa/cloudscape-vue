@@ -737,6 +737,13 @@ onBeforeUnmount(() => {
   grid-template-columns: min-content min-content minmax(0, 1fr) !important;
 }
 
+/* 与 CsTopNavigation 的 border-block-end 贴合时，vendor 在深色模式下额外绘制的
+   toolbar-container 顶边会叠成 2px 双线（缩放下夹出暗缝）；亮色模式本来无此顶边，
+   这里统一移除以保持亮暗对称（vendor 规则带 :not(#\9) ID 权重，需用 !important）。 */
+.cs-app-toolbar-slot > div {
+  border-block-start: 0 !important;
+}
+
 .cs-app-layout-resizing {
   user-select: none;
 }
