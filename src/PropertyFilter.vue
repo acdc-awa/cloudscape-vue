@@ -306,6 +306,63 @@ function addToken(token: PropertyFilterToken) {
   emitQuery(next)
 }
 
+function getPropOperators(prop?: PropertyFilterProperty): ReadonlyArray<PropertyFilterOperator> {
+  if (!prop?.operators || prop.operators.length === 0) return ['=']
+  return prop.operators
+}
+
+function canToggleOperator(tok: PropertyFilterToken): boolean {
+  if (!tok.propertyKey || props.disabled) return false
+  return getPropOperators(propByKey.value.get(tok.propertyKey)).length > 1
+}
+
+function operatorHint(op: PropertyFilterOperator): string {
+  switch (op) {
+    case '=': return '等于'
+    case '!=': return '不等于'
+    case ':': return '包含'
+    case '!:': return '不包含'
+  }
+}
+
+const activeOperatorList = computed<ReadonlyArray<PropertyFilterOperator>>(() => {
+  const p = parsedInput.value.property
+  if (!p || p.customControl) return []
+  const ops = getPropOperators(p)
+  return ops.length > 1 ? ops : []
+})
+
+function setDraftOperator(op: PropertyFilterOperator) {
+  const p = parsedInput.value.property
+  if (!p) return
+  const val = parsedInput.value.valueText
+  inputText.value = `${p.propertyLabel} ${op} ${val}`
+  activeIndex.value = -1
+  menuOpen.value = true
+  void nextTick(() => focusInput())
+}
+
+function cycleTokenOperator(index: number) {
+  const tok = props.query.tokens[index]
+  if (!tok?.propertyKey || props.disabled) return
+  const ops = getPropOperators(propByKey.value.get(tok.propertyKey))
+  if (ops.length <= 1) return
+  const curIdx = ops.indexOf(tok.operator)
+  const nextOp = ops[(curIdx + 1) % ops.length]
+  const nextTok: PropertyFilterToken = { ...tok, operator: nextOp }
+  const dup = props.query.tokens.some(
+    (t, i) =>
+      i !== index &&
+      t.propertyKey === nextTok.propertyKey &&
+      t.operator === nextTok.operator &&
+      t.value === nextTok.value,
+  )
+  const next = dup
+    ? props.query.tokens.filter((_, i) => i !== index)
+    : props.query.tokens.map((t, i) => (i === index ? nextTok : t))
+  emitQuery(next)
+}
+
 function removeToken(index: number) {
   const next = props.query.tokens.filter((_, i) => i !== index)
   emitQuery(next)
@@ -558,9 +615,20 @@ defineExpose({
                 v-for="(tok, idx) in query.tokens"
                 :key="`${tok.propertyKey || '_free'}-${tok.operator}-${tok.value}-${idx}`"
                 class="cs-pf-token cs-pf-token--inline"
+                :class="{ 'cs-pf-token--neg': tok.operator === '!=' || tok.operator === '!:' }"
               >
                 <span class="cs-pf-token-key">{{ tokenPropertyLabel(tok) }}</span>
-                <span class="cs-pf-token-op">{{ tok.propertyKey ? tok.operator : ':' }}</span>
+                <button
+                  v-if="canToggleOperator(tok)"
+                  type="button"
+                  class="cs-pf-token-op cs-pf-token-op--btn"
+                  :title="`点击切换操作符（当前：${operatorHint(tok.operator)}）`"
+                  :aria-label="`切换 ${tokenPropertyLabel(tok)} 操作符`"
+                  @click.stop="cycleTokenOperator(idx)"
+                >
+                  {{ tok.operator }}
+                </button>
+                <span v-else class="cs-pf-token-op">{{ tok.propertyKey ? tok.operator : ':' }}</span>
                 <span class="cs-pf-token-val" :title="tokenValueLabel(tok)">{{ tokenValueLabel(tok) }}</span>
                 <button
                   type="button"
@@ -634,11 +702,27 @@ defineExpose({
         </div>
 
         <div
-          v-else-if="menuOpen && groupedSuggestions.length > 0"
+          v-else-if="menuOpen && (activeOperatorList.length > 0 || groupedSuggestions.length > 0)"
           class="cs-pf-dropdown"
           role="listbox"
           :aria-label="filteringAriaLabel"
         >
+          <div v-if="activeOperatorList.length > 0" class="cs-pf-op-bar" @mousedown.prevent>
+            <span class="cs-pf-op-label">条件</span>
+            <button
+              v-for="op in activeOperatorList"
+              :key="op"
+              type="button"
+              class="cs-pf-op-btn"
+              :class="{ 'cs-pf-op-btn--active': parsedInput.operator === op }"
+              :title="operatorHint(op)"
+              :aria-pressed="parsedInput.operator === op"
+              @click="setDraftOperator(op)"
+            >
+              <span>{{ op }}</span>
+              <span class="cs-pf-op-hint">{{ operatorHint(op) }}</span>
+            </button>
+          </div>
           <div v-for="group in groupedSuggestions" :key="group.name" class="cs-pf-group">
             <div class="cs-pf-group-title">{{ group.name }}</div>
             <button
@@ -672,9 +756,20 @@ defineExpose({
           v-for="(tok, idx) in query.tokens"
           :key="`${tok.propertyKey || '_free'}-${tok.operator}-${tok.value}-${idx}`"
           class="cs-pf-token"
+          :class="{ 'cs-pf-token--neg': tok.operator === '!=' || tok.operator === '!:' }"
         >
           <span class="cs-pf-token-key">{{ tokenPropertyLabel(tok) }}</span>
-          <span class="cs-pf-token-op">{{ tok.propertyKey ? tok.operator : ':' }}</span>
+          <button
+            v-if="canToggleOperator(tok)"
+            type="button"
+            class="cs-pf-token-op cs-pf-token-op--btn"
+            :title="`点击切换操作符（当前：${operatorHint(tok.operator)}）`"
+            :aria-label="`切换 ${tokenPropertyLabel(tok)} 操作符`"
+            @click.stop="cycleTokenOperator(idx)"
+          >
+            {{ tok.operator }}
+          </button>
+          <span v-else class="cs-pf-token-op">{{ tok.propertyKey ? tok.operator : ':' }}</span>
           <span class="cs-pf-token-val" :title="tokenValueLabel(tok)">{{ tokenValueLabel(tok) }}</span>
           <button
             type="button"
@@ -973,6 +1068,79 @@ defineExpose({
 
 .cs-pf-token-op {
   color: var(--color-text-body-secondary-66ygbb);
+}
+
+.cs-pf-token-op--btn {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.cs-pf-token-op--btn:hover {
+  background: var(--color-background-button-normal-hover-1ajrtx);
+  color: var(--color-text-body-default-b2us04);
+}
+
+.cs-pf-token--neg {
+  border-color: var(--color-border-status-warning-zj1tu9);
+  background: var(--color-background-status-warning-52cylj);
+}
+
+.cs-pf-token--neg .cs-pf-token-key,
+.cs-pf-token--neg .cs-pf-token-op--btn {
+  color: var(--color-text-status-warning-fabq6h);
+}
+
+.cs-pf-op-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--color-border-divider-default-diwd4w);
+}
+
+.cs-pf-op-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-body-secondary-66ygbb);
+}
+
+.cs-pf-op-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border-input-default-jtkw9d);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-body-default-b2us04);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.cs-pf-op-btn:hover {
+  background: var(--color-background-button-normal-hover-1ajrtx);
+}
+
+.cs-pf-op-btn--active {
+  border-color: var(--color-border-status-info-e5c14y);
+  background: var(--color-background-status-info-lki61z);
+  color: var(--color-text-status-info-su6k9n);
+  font-weight: 600;
+}
+
+.cs-pf-op-hint {
+  font-size: 11px;
+  opacity: 0.85;
 }
 
 .cs-pf-token-val {
