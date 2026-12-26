@@ -271,9 +271,14 @@ describe('CsTable fixedLayout', () => {
     })
 
     expect(wrapper.classes()).not.toContain('cs-table-fixed-layout')
-    expect(wrapper.find('table').attributes('style')).toBeUndefined()
+    // Non-fixed layout preserves explicitly declared px widths (220 + 68 + 140 = 428px), ignoring unspecified columns.
+    expect(wrapper.find('table').attributes('style')).toContain('min-width: 428px')
 
-    await wrapper.setProps({ fixedLayout: true })
+    await wrapper.setProps({ draggableRows: true })
+    // + 34px drag column = 462px
+    expect(wrapper.find('table').attributes('style')).toContain('min-width: 462px')
+
+    await wrapper.setProps({ fixedLayout: true, draggableRows: false })
     expect(wrapper.classes()).toContain('cs-table-fixed-layout')
     // 220 + 68 + 140 + 120 (default) = 548px
     expect(wrapper.find('table').attributes('style')).toContain('min-width: 548px')
@@ -281,6 +286,19 @@ describe('CsTable fixedLayout', () => {
     await wrapper.setProps({ draggableRows: true })
     // + 34px drag column = 582px
     expect(wrapper.find('table').attributes('style')).toContain('min-width: 582px')
+  })
+
+  it('omits min-width when non-fixed table has no explicit px columns', () => {
+    const wrapper = mount(CsTable, {
+      props: {
+        items: [{ id: 1, name: 'A' }],
+        columns: [{ id: 'name', header: '名称' }],
+        trackBy: 'id',
+      },
+    })
+
+    expect(wrapper.classes()).not.toContain('cs-table-fixed-layout')
+    expect(wrapper.find('table').attributes('style')).toBeUndefined()
   })
 })
 
