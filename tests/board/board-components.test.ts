@@ -477,4 +477,46 @@ describe('CsBoard, CsBoardItem, and CsItemsPalette', () => {
       wrapper.unmount()
     }
   })
+
+  it('forces single-column mode when forceSingleColumn is true regardless of container width', async () => {
+    const items = ref<BoardItemDefinition<{ title: string }>[]>([
+      { id: 'a', columnSpan: 2, rowSpan: 2, data: { title: 'A' } },
+      { id: 'b', columnSpan: 2, rowSpan: 2, data: { title: 'B' } },
+    ])
+    const forceSingle = ref(false)
+
+    const wrapper = mount(
+      defineComponent({
+        components: { CsBoard, CsBoardItem },
+        setup() {
+          return { items, forceSingle }
+        },
+        template: `
+          <CsBoard :items="items" :force-single-column="forceSingle">
+            <template #item="{ item }">
+              <CsBoardItem :item-id="item.id">
+                <template #header>{{ item.data.title }}</template>
+                <div>Body</div>
+              </CsBoardItem>
+            </template>
+          </CsBoard>
+        `,
+      }),
+      { attachTo: document.body }
+    )
+
+    try {
+      await nextTick()
+      expect(wrapper.find('.cs-board-single-col').exists()).toBe(false)
+      expect(wrapper.find(`.${CSB['internal/grid']['columns-4']}`).exists()).toBe(true)
+
+      forceSingle.value = true
+      await nextTick()
+      expect(wrapper.find('.cs-board-single-col').exists()).toBe(true)
+      expect(wrapper.find(`.${CSB['internal/grid']['columns-1']}`).exists()).toBe(true)
+      expect(wrapper.findAll('[data-board-placeholder-id]')).toHaveLength(0)
+    } finally {
+      wrapper.unmount()
+    }
+  })
 })

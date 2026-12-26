@@ -520,7 +520,7 @@ const activeSelectedDate = computed(() => (withTime.value ? draftDate.value : pa
         </div>
 
         <div v-if="withTime" class="cs-cal-time-row">
-          <span class="cs-cal-time-label">时间</span>
+          <span class="cs-cal-time-label">时间（{{ withSeconds ? 'HH:MM:SS' : 'HH:MM' }}）</span>
           <div class="cs-cal-time-inputs">
             <input
               :value="draftHour"
@@ -782,6 +782,7 @@ const activeSelectedDate = computed(() => (withTime.value ? draftDate.value : pa
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-block-start: 10px;
   padding-block-start: 10px;
   border-block-start: 1px solid var(--color-border-divider-default-diwd4w, #e9ebed);
@@ -790,6 +791,7 @@ const activeSelectedDate = computed(() => (withTime.value ? draftDate.value : pa
 .cs-cal-time-label {
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--color-text-body-secondary-66ygbb, #5f6b7a);
 }
 

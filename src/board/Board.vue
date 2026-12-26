@@ -61,10 +61,13 @@ const props = withDefaults(
     items: readonly BoardItemDefinition<D>[]
     i18nStrings?: Partial<BoardI18nStrings<D>>
     density?: BoardDensity
+    /** 强制单列渲染（用于对齐应用自身的移动端断点），优先级高于容器宽度。 */
+    forceSingleColumn?: boolean
   }>(),
   {
     i18nStrings: undefined,
     density: undefined,
+    forceSingleColumn: false,
   }
 )
 
@@ -91,6 +94,7 @@ let removeTimer: ReturnType<typeof setTimeout> | null = null
 let acquiredFocusPendingId: ItemId | null = null
 
 const currentColumns = computed<BoardColumns>(() => {
+  if (props.forceSingleColumn) return 1
   const w = containerWidth.value
   if (w < 688) return 1
   if (w < 912) return 2

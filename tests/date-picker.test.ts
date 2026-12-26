@@ -19,6 +19,7 @@ describe('CsDatePicker time input clamping', () => {
     await wrapper.get('.cs-date-picker-open-btn').trigger('click')
     await nextTick()
 
+    expect(document.body.querySelector('.cs-cal-time-label')?.textContent?.trim()).toBe('时间（HH:MM）')
     const inputs = document.body.querySelectorAll<HTMLInputElement>('.cs-cal-time-input')
     expect(inputs).toHaveLength(2)
 
@@ -50,6 +51,7 @@ describe('CsDatePicker time input clamping', () => {
     await wrapper.get('.cs-date-picker-open-btn').trigger('click')
     await nextTick()
 
+    expect(document.body.querySelector('.cs-cal-time-label')?.textContent?.trim()).toBe('时间（HH:MM:SS）')
     const inputs = document.body.querySelectorAll<HTMLInputElement>('.cs-cal-time-input')
     expect(inputs).toHaveLength(3)
 
