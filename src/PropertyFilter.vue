@@ -578,6 +578,7 @@ defineExpose({
               :value="inputText"
               type="text"
               class="cs-pf-inline-input"
+              :class="{ 'cs-pf-inline-input--typing': inputText.length > 0 }"
               :placeholder="query.tokens.length === 0 ? filteringPlaceholder : ''"
               :aria-label="filteringAriaLabel"
               :disabled="disabled"
@@ -767,8 +768,8 @@ defineExpose({
 }
 
 .cs-pf-inline-input {
-  flex: 1 1 80px;
-  min-inline-size: 60px;
+  flex: 1 1 8px;
+  min-inline-size: 8px;
   margin: 0;
   padding: 2px 0;
   border: 0;
@@ -778,6 +779,11 @@ defineExpose({
   font-size: var(--font-size-body-m-tq5a14, 14px);
   line-height: 20px;
   color: var(--color-text-body-default-b2us04);
+}
+
+.cs-pf-inline-input--typing {
+  flex: 1 1 80px;
+  min-inline-size: 60px;
 }
 
 .cs-pf-inline-input::placeholder {
