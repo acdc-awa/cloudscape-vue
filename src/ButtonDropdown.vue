@@ -138,7 +138,7 @@ const hasMainAction = computed(
   () => Boolean(props.mainAction) && (props.variant === 'primary' || props.variant === 'normal') && !props.iconOnly
 )
 const resolvedTriggerVariant = computed<'normal' | 'primary' | 'icon' | 'inline-icon'>(() => {
-  if (props.iconOnly) return 'icon'
+  if (props.iconOnly && props.variant === 'normal') return 'icon'
   return props.variant
 })
 

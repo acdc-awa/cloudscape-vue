@@ -36,7 +36,13 @@
   min-inline-size: 0;
 }
 
+.cs-toolbar-main {
+  flex: 1 1 auto;
+}
+
 .cs-toolbar-actions {
+  flex: 0 1 auto;
+  max-inline-size: 100%;
   margin-inline-start: auto;
 }
 </style>
