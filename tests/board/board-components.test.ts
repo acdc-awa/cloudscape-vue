@@ -101,55 +101,87 @@ describe('CsBoard, CsBoardItem, and CsItemsPalette', () => {
     wrapper.unmount()
   })
 
-  it('reorders items via keyboard drag handle (Space -> ArrowRight -> Space)', async () => {
-    const items = ref<BoardItemDefinition<{ title: string }>[]>([
+  it('ignores single clicks and keyboard events on drag handles without locking the board', async () => {
+    const boardItems = ref<BoardItemDefinition<{ title: string }>[]>([
       { id: 'left', columnSpan: 2, rowSpan: 2, data: { title: 'Left' } },
       { id: 'right', columnSpan: 2, rowSpan: 2, data: { title: 'Right' } },
     ])
-    let lastChange: BoardItemsChangeDetail<{ title: string }> | null = null
+    const paletteItems: ItemsPaletteItem<{ title: string }>[] = [
+      { id: 'cpu', data: { title: 'CPU 监控' }, definition: { defaultColumnSpan: 2, defaultRowSpan: 2 } },
+      { id: 'mem', data: { title: '内存监控' }, definition: { defaultColumnSpan: 2, defaultRowSpan: 2 } },
+    ]
+    const changes: BoardItemsChangeDetail<{ title: string }>[] = []
 
     const wrapper = mount(
       defineComponent({
-        components: { CsBoard, CsBoardItem },
+        components: { CsBoard, CsBoardItem, CsItemsPalette },
         setup() {
           return {
-            items,
+            boardItems,
+            paletteItems,
             onChange: (d: BoardItemsChangeDetail<{ title: string }>) => {
-              lastChange = d
-              items.value = [...d.items]
+              changes.push(d)
+              boardItems.value = [...d.items]
             },
           }
         },
         template: `
-          <CsBoard :items="items" @items-change="onChange">
-            <template #item="{ item }">
-              <CsBoardItem :item-id="item.id">
-                <template #header>{{ item.data.title }}</template>
-                <div>Body</div>
-              </CsBoardItem>
-            </template>
-          </CsBoard>
+          <div>
+            <CsBoard :items="boardItems" @items-change="onChange">
+              <template #item="{ item }">
+                <CsBoardItem :item-id="item.id">
+                  <template #header>{{ item.data.title }}</template>
+                  <div>Body</div>
+                </CsBoardItem>
+              </template>
+            </CsBoard>
+            <CsItemsPalette :items="paletteItems">
+              <template #item="{ item }">
+                <CsBoardItem :item-id="item.id">
+                  <template #header>{{ item.data.title }}</template>
+                  <div>Palette</div>
+                </CsBoardItem>
+              </template>
+            </CsItemsPalette>
+          </div>
         `,
       }),
       { attachTo: document.body }
     )
 
-    const handles = wrapper.findAll('[data-board-drag-handle]')
-    await handles[0].trigger('keydown', { key: ' ' })
-    // Placeholders flip from 'default' to 'active' during interaction
-    expect(wrapper.find('[data-board-placeholder-id]').attributes('data-placeholder-state')).toBe('active')
+    try {
+      const clickWithoutDrag = async (el: Element) => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }))
+        window.dispatchEvent(new PointerEvent('pointermove', { clientX: 11, clientY: 11 }))
+        window.dispatchEvent(new PointerEvent('pointerup', { clientX: 11, clientY: 11 }))
+        await nextTick()
+      }
 
-    // Move 'left' right across 'right' (width 2 -> two single-cell steps to x=2)
-    await handles[0].trigger('keydown', { key: 'ArrowRight' })
-    await handles[0].trigger('keydown', { key: 'ArrowRight' })
-    await handles[0].trigger('keydown', { key: ' ' })
+      const boardHandle = wrapper.get('[data-item-id="left"] [data-board-drag-handle]')
+      const resizeHandle = wrapper.get('[data-item-id="left"] [data-board-resize-handle]')
+      const cpuHandle = wrapper.get('[data-item-id="cpu"] [data-board-drag-handle]')
+      const memHandle = wrapper.get('[data-item-id="mem"] [data-board-drag-handle]')
 
-    expect(lastChange).not.toBeNull()
-    expect(lastChange!.movedItem?.id).toBe('left')
-    expect(lastChange!.items[0].id).toBe('right')
-    expect(lastChange!.items[1].id).toBe('left')
+      // Clicking board drag/resize handles or multiple palette handles must not activate drag mode
+      await clickWithoutDrag(boardHandle.element)
+      await clickWithoutDrag(resizeHandle.element)
+      await clickWithoutDrag(cpuHandle.element)
+      await clickWithoutDrag(memHandle.element)
 
-    wrapper.unmount()
+      // Keyboard keys on handles must also be ignored
+      await boardHandle.trigger('keydown', { key: ' ' })
+      await boardHandle.trigger('keydown', { key: 'Enter' })
+      await boardHandle.trigger('keydown', { key: 'ArrowRight' })
+
+      expect(wrapper.find('[data-board-placeholder-id]').attributes('data-placeholder-state')).toBe('default')
+      expect(wrapper.findAll('[data-board-drag-handle]').every((h) => h.attributes('aria-pressed') === 'false')).toBe(
+        true
+      )
+      expect(wrapper.findAll(`.${CSB['board-item'].active}`)).toHaveLength(0)
+      expect(changes).toHaveLength(0)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('renders CsItemsPalette items with drag handles and no resize handles', () => {

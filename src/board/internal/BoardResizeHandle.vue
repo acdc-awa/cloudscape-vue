@@ -19,13 +19,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'pointerdown', event: PointerEvent): void
-  (e: 'keydown', event: KeyboardEvent): void
 }>()
 
 const btnRef = ref<HTMLDivElement | null>(null)
 const dragHandleCss = CS['drag-handle']
 const boardResizeCss = CSB['internal/resize-handle']
-const boardResizeTestCss = CSB['internal/resize-handle/test-classes']
 
 const handleClasses = computed(() =>
   cx(
@@ -33,8 +31,7 @@ const handleClasses = computed(() =>
     dragHandleCss.handle,
     dragHandleCss['handle-resize-area'],
     dragHandleCss['handle-size-normal'],
-    props.activeState === 'pointer' && cx(boardResizeCss.active, dragHandleCss.active),
-    props.activeState === 'uap' && boardResizeTestCss?.['active-uap']
+    props.activeState === 'pointer' && cx(boardResizeCss.active, dragHandleCss.active)
   )
 )
 
@@ -58,7 +55,6 @@ defineExpose({ getElement: () => btnRef.value })
       :aria-describedby="ariaDescribedBy"
       :aria-pressed="activeState !== null"
       @pointerdown="emit('pointerdown', $event)"
-      @keydown="emit('keydown', $event)"
     >
       <div :class="dragHandleCss['prevent-pointer']">
         <Icon name="resize-area" size="normal" />

@@ -108,6 +108,30 @@ describe('DragAndDropController & getHoveredDroppables', () => {
     expect(ctrl.getDroppables()).toHaveLength(0)
   })
 
+  it('discards an existing transition before starting a new one', () => {
+    const ctrl = new DragAndDropController()
+    const events: string[] = []
+    ctrl.on('start', (d) => events.push(`start:${d.draggableItem.id}`))
+    ctrl.on('discard', () => events.push('discard'))
+
+    const makeTransition = (id: string) => ({
+      operation: 'insert' as const,
+      interactionType: 'pointer' as const,
+      draggableItem: { id, data: {} },
+      startCoordinates: new Coordinates({ x: 0, y: 0 }),
+      getCollisionRect: (_op: unknown, coords: Coordinates) => ({
+        left: coords.x,
+        top: coords.y,
+        right: coords.x + 100,
+        bottom: coords.y + 100,
+      }),
+    })
+
+    ctrl.start(makeTransition('a'))
+    ctrl.start(makeTransition('b'))
+    expect(events).toEqual(['start:a', 'discard', 'start:b'])
+  })
+
   it('re-arms throttle after cancel so repeated drag/resize sessions keep firing', () => {
     vi.useFakeTimers()
     const fn = vi.fn()

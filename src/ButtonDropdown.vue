@@ -203,24 +203,37 @@ function updatePosition() {
   if (!trigger || !panel) return
   const rect = trigger.getBoundingClientRect()
   const height = panel.offsetHeight
-  const width = Math.max(rect.width, 180)
+  const minWidth = Math.max(rect.width, 180)
+  const maxWidth = Math.max(180, Math.min(360, window.innerWidth - 16))
+  const panelWidth = Math.max(minWidth, Math.min(panel.offsetWidth || minWidth, maxWidth))
   const gap = 4
   let top = rect.bottom + gap
   if (top + height > window.innerHeight && rect.top - height - gap > 0) {
     top = rect.top - height - gap
   }
-  // 图标按钮通常贴在卡片右缘，面板需要对右对齐并夹在视口内。
-  const maxLeft = Math.max(8, window.innerWidth - width - 8)
   const alignRight = isIconMode.value || props.align === 'right'
-  const left = alignRight
-    ? Math.min(Math.max(8, rect.right - width), maxLeft)
-    : Math.min(Math.max(8, rect.left), maxLeft)
+  const wouldOverflowRight = rect.left + panelWidth > window.innerWidth - 8
+  const useRightAnchor = alignRight || (wouldOverflowRight && rect.right - panelWidth >= 8)
+  if (useRightAnchor) {
+    const right = Math.max(8, window.innerWidth - rect.right)
+    panelStyle.value = {
+      position: 'fixed',
+      right: `${Math.round(right)}px`,
+      top: `${Math.round(top)}px`,
+      minWidth: `${minWidth}px`,
+      maxWidth: `${Math.min(maxWidth, Math.max(minWidth, window.innerWidth - right - 8))}px`,
+      zIndex: '9000',
+    }
+    return
+  }
+  const maxLeft = Math.max(8, window.innerWidth - panelWidth - 8)
+  const left = Math.min(Math.max(8, rect.left), maxLeft)
   panelStyle.value = {
     position: 'fixed',
-    left: `${left}px`,
-    top: `${top}px`,
-    minWidth: `${width}px`,
-    maxWidth: 'min(360px, calc(100vw - 16px))',
+    left: `${Math.round(left)}px`,
+    top: `${Math.round(top)}px`,
+    minWidth: `${minWidth}px`,
+    maxWidth: `${maxWidth}px`,
     zIndex: '9000',
   }
 }

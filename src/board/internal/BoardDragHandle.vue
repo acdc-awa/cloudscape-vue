@@ -19,13 +19,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'pointerdown', event: PointerEvent): void
-  (e: 'keydown', event: KeyboardEvent): void
 }>()
 
 const btnRef = ref<HTMLDivElement | null>(null)
 const dragHandleCss = CS['drag-handle']
 const boardHandleCss = CSB['internal/drag-handle']
-const boardHandleTestCss = CSB['internal/drag-handle/test-classes']
 
 const handleClasses = computed(() =>
   cx(
@@ -33,8 +31,7 @@ const handleClasses = computed(() =>
     dragHandleCss.handle,
     dragHandleCss['handle-drag-indicator'],
     dragHandleCss['handle-size-normal'],
-    props.activeState === 'pointer' && cx(boardHandleCss.active, dragHandleCss.active),
-    props.activeState === 'uap' && boardHandleTestCss?.['active-uap']
+    props.activeState === 'pointer' && cx(boardHandleCss.active, dragHandleCss.active)
   )
 )
 
@@ -62,7 +59,6 @@ defineExpose({ focus, getElement: () => btnRef.value })
       :aria-describedby="ariaDescribedBy"
       :aria-pressed="activeState !== null"
       @pointerdown="emit('pointerdown', $event)"
-      @keydown="emit('keydown', $event)"
     >
       <div :class="dragHandleCss['prevent-pointer']">
         <Icon name="drag-indicator" size="normal" />

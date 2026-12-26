@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, ref, shallowRef, useSlots } from 'vue'
+import { computed, onBeforeUnmount, provide, ref, shallowRef } from 'vue'
 import { cx } from '../../utils'
 import { CSB } from '../board-classes'
 import {
@@ -13,17 +13,15 @@ import {
 import {
   BOARD_ITEM_CONTEXT_KEY,
   type BoardItemDefinitionBase,
-  type Direction,
   type HandleActiveState,
   type HandleOperation,
   type Transform,
 } from '../interfaces'
-import { Coordinates, getLogicalBoundingClientRect, getNormalizedElementRect } from '../utils/coordinates'
+import { Coordinates, getLogicalBoundingClientRect } from '../utils/coordinates'
 import {
   calculateInitialPointerData,
   getCollisionRect,
   getDndOperationType,
-  getNextDroppable,
   hasPointerMovedBeyondThreshold,
 } from '../utils/item-container-utils'
 import { throttle } from '../utils/throttle'
@@ -54,17 +52,14 @@ const props = withDefaults(
       minHeight: number
       maxHeight: number
     }
-    onKeyMove?: (direction: Direction) => boolean
     isRtl?: () => boolean
   }>(),
   {
     transform: undefined,
-    onKeyMove: undefined,
     isRtl: () => false,
   }
 )
 
-const slots = useSlots()
 const itemRef = ref<HTMLElement | null>(null)
 const dragHandleEl = ref<HTMLElement | null>(null)
 const transition = shallowRef<null | ActiveContainerTransition>(null)
@@ -77,7 +72,6 @@ let originalSize = { width: 0, height: 0 }
 let pointerOffset = new Coordinates({ x: 0, y: 0 })
 let pointerBoundaries: null | Coordinates = null
 let initialPointerPos: { x: number; y: number } | undefined
-let muteEvents = false
 let pointerListenersAttached = false
 
 const draggableApi = useDraggable({
@@ -132,6 +126,11 @@ function updateTransition({
 
 useDragSubscription('start', (detail) => {
   isDragActive.value = true
+  if (detail.draggableItem.id !== props.item.id) {
+    transition.value = null
+    isHidden.value = false
+    return
+  }
   updateTransition(detail)
 })
 useDragSubscription('update', (detail) => updateTransition(detail))
@@ -139,14 +138,12 @@ useDragSubscription('submit', () => {
   isDragActive.value = false
   transition.value = null
   isHidden.value = false
-  muteEvents = false
   pointerSubState.value = 'idle'
 })
 useDragSubscription('discard', () => {
   isDragActive.value = false
   transition.value = null
   isHidden.value = false
-  muteEvents = false
   pointerSubState.value = 'idle'
 })
 
@@ -217,12 +214,9 @@ function onWindowPointerMove(event: PointerEvent) {
 function onWindowPointerUp() {
   const prevSubState = pointerSubState.value
   detachPointerListeners()
+  pointerSubState.value = 'idle'
   if (prevSubState === 'active') {
     draggableApi.submitTransition()
-  } else if (prevSubState === 'pending') {
-    // Click on drag/resize handle activates UAP keyboard mode (consistent with Cloudscape).
-    pointerSubState.value = 'idle'
-    handleIncrementalTransition(activeOperationType.value)
   }
 }
 
@@ -248,121 +242,12 @@ function onHandlePointerDown(event: PointerEvent, operation: HandleOperation) {
   if (event.button !== 0) return
   event.preventDefault()
 
-  if (transition.value) {
-    draggableApi.discardTransition()
-  }
+  draggableApi.discardTransition()
 
   activeOperationType.value = operation
   initialPointerPos = { x: event.clientX, y: event.clientY }
   pointerSubState.value = 'pending'
   attachPointerListeners()
-}
-
-function handleIncrementalTransition(operation: HandleOperation, submitExisting = false) {
-  if (props.acquired) {
-    draggableApi.submitTransition()
-    return
-  }
-  if (submitExisting && transition.value) {
-    draggableApi.submitTransition()
-    return
-  }
-  if (!itemRef.value) return
-
-  const rect = getNormalizedElementRect(itemRef.value)
-  const coordinates = new Coordinates({
-    x: operation === 'drag' ? rect.left : rect.right,
-    y: operation === 'drag' ? rect.top : rect.bottom,
-  })
-
-  if (operation === 'drag' && !props.placed) {
-    draggableApi.start('insert', 'keyboard', coordinates)
-  } else if (operation === 'drag') {
-    draggableApi.start('reorder', 'keyboard', coordinates)
-  } else {
-    draggableApi.start('resize', 'keyboard', coordinates)
-  }
-}
-
-function handleInsert(direction: Direction) {
-  if (!itemRef.value) return
-  const droppables = draggableApi.getDroppables()
-  const nextDroppable = getNextDroppable({
-    draggableElement: itemRef.value,
-    droppables,
-    direction,
-    isRtl: props.isRtl(),
-  })
-  if (!nextDroppable) return
-
-  draggableApi.acquire(nextDroppable, () => slots.default?.({ hasDropTarget: true }))
-  isHidden.value = true
-  muteEvents = true
-}
-
-function handleDirectionalMovement(direction: Direction, operation: HandleOperation) {
-  const canInsert = Boolean(transition.value) && operation === 'drag' && !props.placed
-  const canNavigate = Boolean(transition.value) || operation === 'drag'
-  if (canInsert) {
-    handleInsert(direction)
-  } else if (canNavigate) {
-    const transferredToAnotherBoard = props.onKeyMove?.(direction)
-    if (transferredToAnotherBoard && props.acquired) {
-      muteEvents = true
-    }
-  }
-}
-
-function onHandleKeyDown(event: KeyboardEvent, operation: HandleOperation) {
-  if (transition.value && pointerSubState.value !== 'idle') {
-    detachPointerListeners()
-    pointerSubState.value = 'idle'
-    draggableApi.discardTransition()
-    return
-  }
-
-  switch (event.key) {
-    case 'ArrowUp':
-      event.preventDefault()
-      handleDirectionalMovement('up', operation)
-      break
-    case 'ArrowDown':
-      event.preventDefault()
-      handleDirectionalMovement('down', operation)
-      break
-    case 'ArrowLeft':
-      event.preventDefault()
-      handleDirectionalMovement('left', operation)
-      break
-    case 'ArrowRight':
-      event.preventDefault()
-      handleDirectionalMovement('right', operation)
-      break
-    case ' ':
-    case 'Enter':
-      event.preventDefault()
-      handleIncrementalTransition(operation, true)
-      break
-    case 'Escape':
-      if (transition.value || props.acquired) {
-        event.preventDefault()
-        draggableApi.discardTransition()
-      }
-      break
-  }
-}
-
-function onBlur(event: FocusEvent) {
-  const nextTarget = event.relatedTarget as Node | null
-  if (nextTarget && itemRef.value?.contains(nextTarget)) {
-    return
-  }
-  if (muteEvents) {
-    return
-  }
-  if (props.acquired || (transition.value && transition.value.interactionType === 'keyboard')) {
-    draggableApi.submitTransition()
-  }
 }
 
 const isActive = computed(() => (Boolean(transition.value) && !isHidden.value) || props.acquired)
@@ -380,12 +265,8 @@ const containerClasses = computed(() => {
   if (props.inTransition) list.push(styles.inTransition)
 
   const tr = transition.value
-  if (tr) {
-    if (tr.interactionType === 'pointer') {
-      list.push(tr.operation === 'resize' ? styles.resized : styles.dragged)
-    } else if (tr.interactionType === 'keyboard') {
-      list.push(styles.keyboardDragged)
-    }
+  if (tr && tr.interactionType === 'pointer') {
+    list.push(tr.operation === 'resize' ? styles.resized : styles.dragged)
   }
 
   if (isHidden.value) list.push(styles.hidden)
@@ -429,11 +310,10 @@ const containerStyle = computed<Record<string, string>>(() => {
 function resolveHandleActiveState(targetOp: Operation): HandleActiveState {
   if (!isActive.value) return null
   const trOp = transition.value?.operation
-  if (props.acquired && targetOp === 'insert') return 'uap'
   if (trOp !== targetOp && !(props.placed === false && targetOp === 'reorder' && trOp === 'insert')) {
     return null
   }
-  return transition.value?.interactionType === 'keyboard' ? 'uap' : 'pointer'
+  return 'pointer'
 }
 
 provide(BOARD_ITEM_CONTEXT_KEY, {
@@ -445,20 +325,13 @@ provide(BOARD_ITEM_CONTEXT_KEY, {
       dragHandleEl.value = el
     },
     onPointerDown: (e) => onHandlePointerDown(e, 'drag'),
-    onKeyDown: (e) => onHandleKeyDown(e, 'drag'),
     activeState: computed(() => resolveHandleActiveState(props.placed ? 'reorder' : 'insert')),
-    onDirectionClick: handleDirectionalMovement,
-    initialShowButtons: computed(
-      () => transition.value?.interactionType === 'keyboard' || (props.inTransition && props.acquired)
-    ),
   },
   resizeHandle: computed(() =>
     props.placed
       ? {
           onPointerDown: (e: PointerEvent) => onHandlePointerDown(e, 'resize'),
-          onKeyDown: (e: KeyboardEvent) => onHandleKeyDown(e, 'resize'),
           activeState: resolveHandleActiveState('resize'),
-          onDirectionClick: handleDirectionalMovement,
         }
       : null
   ),
@@ -486,7 +359,6 @@ defineExpose({
       :class="containerClasses"
       :style="containerStyle"
       :data-item-id="item.id"
-      @focusout="onBlur"
     >
       <slot :has-drop-target="Boolean(transition?.hasDropTarget)" />
     </div>

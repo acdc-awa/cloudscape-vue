@@ -215,16 +215,11 @@ export interface BoardItemContextValue {
   dragHandle: {
     registerElement: (el: HTMLElement | null) => void
     onPointerDown: (event: PointerEvent) => void
-    onKeyDown: (event: KeyboardEvent) => void
     activeState: ComputedRef<HandleActiveState>
-    onDirectionClick: (direction: Direction, operation: HandleOperation) => void
-    initialShowButtons: ComputedRef<boolean>
   }
   resizeHandle: ComputedRef<null | {
     onPointerDown: (event: PointerEvent) => void
-    onKeyDown: (event: KeyboardEvent) => void
     activeState: HandleActiveState
-    onDirectionClick: (direction: Direction, operation: HandleOperation) => void
   }>
 }
 

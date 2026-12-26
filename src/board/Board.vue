@@ -12,7 +12,7 @@ import {
 import { cx } from '../utils'
 import { CSB } from './board-classes'
 import { TRANSITION_DURATION_MS } from './constants'
-import { useBoardTransfer, useDragSubscription } from './dnd-controller/controller'
+import { useDragSubscription } from './dnd-controller/controller'
 import BoardGrid from './internal/BoardGrid.vue'
 import BoardGridItem from './internal/BoardGridItem.vue'
 import BoardItemContainer from './internal/BoardItemContainer.vue'
@@ -24,7 +24,6 @@ import type {
   BoardItemActions,
   BoardItemDefinition,
   BoardItemsChangeDetail,
-  Direction,
   GridContext,
   ItemId,
   Rect,
@@ -35,7 +34,6 @@ import { getLayoutPlaceholders } from './utils/board-layout'
 import { getIsRtl } from './utils/coordinates'
 import { createTransforms } from './utils/create-transforms'
 import { createItemsChangeDetail } from './utils/events'
-import { getNextDroppable } from './utils/item-container-utils'
 import {
   getDefaultColumnSpan,
   getDefaultRowSpan,
@@ -85,7 +83,6 @@ const mergedI18n = computed<BoardI18nStrings<D>>(() => ({
   ...props.i18nStrings,
 }))
 
-const boardTransfer = useBoardTransfer()
 const autoScrollHandlers = useAutoScroll()
 const { state: transitionState, dispatch } = useBoardTransition<D>({ isRtl })
 
@@ -303,59 +300,6 @@ function removeItemAction(removedItem: BoardItemDefinition<D>) {
   }, TRANSITION_DURATION_MS)
 }
 
-function tryTransferAcrossBoundary(direction: Direction): boolean | null {
-  const tr = activeTransition.value
-  if (!tr || tr.operation !== 'insert' || !tr.acquiredItem) {
-    return null
-  }
-  const lastPosition = tr.path[tr.path.length - 1]
-  if (!lastPosition) return null
-
-  const layout = tr.layoutShift?.next ?? tr.itemsLayout
-  const width = getDefaultColumnSpan(tr.draggableItem, layout.columns)
-  const height = getDefaultRowSpan(tr.draggableItem)
-
-  const rtl = isRtl()
-  const gridDirection = rtl && direction === 'left' ? 'right' : rtl && direction === 'right' ? 'left' : direction
-  const nextX = lastPosition.x + (gridDirection === 'left' ? -1 : gridDirection === 'right' ? 1 : 0)
-  const nextY = lastPosition.y + (gridDirection === 'up' ? -1 : gridDirection === 'down' ? 1 : 0)
-  const maxRows = Math.max(layout.rows, tr.itemsLayout.rows + height)
-
-  if (!(nextX < 0 || nextY < 0 || nextX + width > layout.columns || nextY + height > maxRows)) {
-    return null
-  }
-
-  const foreignDroppables = boardTransfer.getDroppables().filter(([id]) => !ownPlaceholderIds.value.has(id))
-  const acquiredEl = itemRefs.get(tr.draggableItem.id)?.getElement()
-  if (!acquiredEl) return false
-
-  const nextDroppable = getNextDroppable({
-    draggableElement: acquiredEl,
-    droppables: foreignDroppables,
-    direction,
-    isRtl: rtl,
-  })
-  if (!nextDroppable) return false
-
-  const renderer = acquiredItemRenderer.value
-  dispatch({ type: 'transfer-out' })
-  boardTransfer.acquire(nextDroppable, () => renderer?.())
-  return true
-}
-
-function onItemMove(direction: Direction): boolean {
-  if (!activeTransition.value) {
-    return false
-  }
-  const transferred = tryTransferAcrossBoundary(direction)
-  if (transferred !== null) {
-    return transferred
-  }
-  dispatch({ type: 'update-with-keyboard', direction })
-  autoScrollHandlers.scheduleActiveElementScrollIntoView(TRANSITION_DURATION_MS)
-  return false
-}
-
 function getTransforms(gridContext: GridContext) {
   const layoutShift = activeTransition.value?.layoutShift ?? removeTransition.value?.layoutShift
   if (!layoutShift) return {}
@@ -483,7 +427,6 @@ onBeforeUnmount(() => {
               :in-transition="Boolean(activeTransition || removeTransition)"
               :transform="getTransforms(gridContext)[item.id]"
               :get-item-size="(ctx) => getItemSize(item, gridContext, ctx)"
-              :on-key-move="onItemMove"
               :is-rtl="isRtl"
             >
               <AcquiredRenderer

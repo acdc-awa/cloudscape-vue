@@ -76,6 +76,12 @@ const emit = defineEmits<{
 
 const isMonthMode = computed(() => props.granularity === 'month' || props.type === 'month')
 const withTime = computed(() => !isMonthMode.value && (props.showTime || props.type === 'datetime'))
+const withSeconds = computed(() => {
+  if (!withTime.value) return false
+  if (props.format) return props.format.includes('ss')
+  if (props.valueFormat) return props.valueFormat.includes('ss')
+  return true
+})
 
 const parsedValue = computed(() => parseDateValue(props.modelValue))
 
@@ -91,7 +97,7 @@ const displayText = computed(() => {
 const effectivePlaceholder = computed(() => {
   if (props.placeholder) return props.placeholder
   if (isMonthMode.value) return 'YYYY-MM'
-  if (withTime.value) return 'YYYY-MM-DD HH:mm:ss'
+  if (withTime.value) return withSeconds.value ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD HH:mm'
   return 'YYYY-MM-DD'
 })
 
@@ -253,7 +259,7 @@ function onSelectDay(cellDate: Date) {
   }
   const h = clampInt(draftHour.value, 0, 23)
   const m = clampInt(draftMinute.value, 0, 59)
-  const s = clampInt(draftSecond.value, 0, 59)
+  const s = withSeconds.value ? clampInt(draftSecond.value, 0, 59) : 0
   draftDate.value = new Date(
     cellDate.getFullYear(),
     cellDate.getMonth(),
@@ -306,7 +312,27 @@ function clampInt(raw: string, min: number, max: number): number {
   return Math.min(max, Math.max(min, n))
 }
 
+function onTimeInput(field: 'hour' | 'minute' | 'second', e: Event) {
+  const raw = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 2)
+  if (field === 'hour') draftHour.value = raw
+  else if (field === 'minute') draftMinute.value = raw
+  else draftSecond.value = raw
+}
+
+function normalizeTimeField(field: 'hour' | 'minute' | 'second') {
+  if (field === 'hour') {
+    draftHour.value = pad2(clampInt(draftHour.value, 0, 23))
+  } else if (field === 'minute') {
+    draftMinute.value = pad2(clampInt(draftMinute.value, 0, 59))
+  } else {
+    draftSecond.value = pad2(clampInt(draftSecond.value, 0, 59))
+  }
+}
+
 function onConfirmDateTime() {
+  normalizeTimeField('hour')
+  normalizeTimeField('minute')
+  if (withSeconds.value) normalizeTimeField('second')
   const base = draftDate.value ?? new Date()
   const dt = new Date(
     base.getFullYear(),
@@ -314,7 +340,7 @@ function onConfirmDateTime() {
     base.getDate(),
     clampInt(draftHour.value, 0, 23),
     clampInt(draftMinute.value, 0, 59),
-    clampInt(draftSecond.value, 0, 59),
+    withSeconds.value ? clampInt(draftSecond.value, 0, 59) : 0,
     0
   )
   if (isDateDisabled(dt)) return
@@ -497,31 +523,39 @@ const activeSelectedDate = computed(() => (withTime.value ? draftDate.value : pa
           <span class="cs-cal-time-label">时间</span>
           <div class="cs-cal-time-inputs">
             <input
-              v-model="draftHour"
+              :value="draftHour"
               type="text"
               inputmode="numeric"
               maxlength="2"
               class="cs-cal-time-input"
               aria-label="小时"
+              @input="onTimeInput('hour', $event)"
+              @blur="normalizeTimeField('hour')"
             />
             <span>:</span>
             <input
-              v-model="draftMinute"
+              :value="draftMinute"
               type="text"
               inputmode="numeric"
               maxlength="2"
               class="cs-cal-time-input"
               aria-label="分钟"
+              @input="onTimeInput('minute', $event)"
+              @blur="normalizeTimeField('minute')"
             />
-            <span>:</span>
-            <input
-              v-model="draftSecond"
-              type="text"
-              inputmode="numeric"
-              maxlength="2"
-              class="cs-cal-time-input"
-              aria-label="秒"
-            />
+            <template v-if="withSeconds">
+              <span>:</span>
+              <input
+                :value="draftSecond"
+                type="text"
+                inputmode="numeric"
+                maxlength="2"
+                class="cs-cal-time-input"
+                aria-label="秒"
+                @input="onTimeInput('second', $event)"
+                @blur="normalizeTimeField('second')"
+              />
+            </template>
           </div>
         </div>
 

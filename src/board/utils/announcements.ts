@@ -28,10 +28,10 @@ export const DEFAULT_BOARD_I18N_STRINGS: BoardI18nStrings<any> = {
 
 export const DEFAULT_BOARD_ITEM_I18N_STRINGS: Required<BoardItemI18nStrings> = {
   dragHandleAriaLabel: '拖拽手柄',
-  dragHandleAriaDescription: '按空格键或回车键激活键盘拖拽，按方向键移动，再次按空格键确认或按 Esc 取消',
-  dragHandleTooltipText: '拖拽或按方向键移动',
+  dragHandleAriaDescription: '按住拖拽以调整组件位置',
+  dragHandleTooltipText: '按住拖拽移动',
   resizeHandleAriaLabel: '调整大小手柄',
-  resizeHandleAriaDescription: '按空格键或回车键激活键盘缩放，按方向键调整大小，再次按空格键确认或按 Esc 取消',
+  resizeHandleAriaDescription: '按住拖拽以调整组件大小',
   resizeHandleTooltipText: '拖拽调整大小',
 }
 

@@ -79,7 +79,6 @@ onBeforeUnmount(() => {
               :tooltip-text="mergedI18n.dragHandleTooltipText"
               :disabled-tooltip="isDragActive"
               @pointerdown="ctx.dragHandle.onPointerDown"
-              @keydown="ctx.dragHandle.onKeyDown"
             />
           </div>
           <div :class="cx(styles.flexible, styles['header-content'])">
@@ -106,7 +105,6 @@ onBeforeUnmount(() => {
         :tooltip-text="mergedI18n.resizeHandleTooltipText"
         :disabled-tooltip="isDragActive"
         @pointerdown="resizeHandle.onPointerDown"
-        @keydown="resizeHandle.onKeyDown"
       />
     </div>
 

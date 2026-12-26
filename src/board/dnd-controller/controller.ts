@@ -58,6 +58,10 @@ export class DragAndDropController extends EventEmitter<DragAndDropEvents> {
   private transition: null | Transition = null
 
   public start(transition: Transition) {
+    if (this.transition) {
+      this.emit('discard')
+      this.transition = null
+    }
     this.transition = { ...transition }
     this.emit('start', this.getDragAndDropData(transition, transition.startCoordinates))
   }
