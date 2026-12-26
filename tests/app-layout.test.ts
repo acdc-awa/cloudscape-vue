@@ -213,4 +213,53 @@ describe('CsAppLayout (visual-refresh-toolbar)', () => {
 
     wrapper.unmount()
   })
+
+  it('offsets mobile drawers and backdrop below the toolbar and keeps toggle buttons enabled', async () => {
+    const prevWidth = window.innerWidth
+    window.innerWidth = 390
+    window.dispatchEvent(new Event('resize'))
+    try {
+      const navigationOpen = ref(true)
+      const wrapper = mount(
+        defineComponent({
+          components: { CsAppLayout },
+          setup() {
+            return { navigationOpen, drawers: drawersFixture }
+          },
+          template: `
+            <CsAppLayout
+              v-model:navigation-open="navigationOpen"
+              :header-height="57"
+              :drawers="drawers"
+            >
+              <template #navigation>
+                <nav>Mobile Nav</nav>
+              </template>
+              <template #breadcrumbs>
+                <span>证书管理</span>
+              </template>
+              <div>Main</div>
+            </CsAppLayout>
+          `,
+        })
+      )
+      await nextTick()
+
+      // headerHeight (57) + DEFAULT_TOOLBAR_HEIGHT (42) = 99px
+      expect(wrapper.get('.cs-app-nav-container').attributes('style')).toContain('inset-block-start: 99px')
+      expect(wrapper.get('.cs-app-right-drawer').attributes('style')).toContain('inset-block-start: 99px')
+      expect(wrapper.get('.cs-app-mobile-backdrop').attributes('style')).toContain('inset-block-start: 99px')
+
+      // 工具栏仍可见，汉堡按钮与右侧抽屉触发器保持可点击以便收起/切换
+      const navToggle = wrapper.get('[data-testid="awsui-app-layout-nav-toggle"]')
+      expect(navToggle.attributes('disabled')).toBeUndefined()
+      await navToggle.trigger('click')
+      expect(navigationOpen.value).toBe(false)
+
+      wrapper.unmount()
+    } finally {
+      window.innerWidth = prevWidth
+      window.dispatchEvent(new Event('resize'))
+    }
+  })
 })

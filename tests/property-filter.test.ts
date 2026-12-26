@@ -119,4 +119,73 @@ describe('CsPropertyFilter', () => {
     expect(query.value.tokens).toHaveLength(2)
     expect(query.value.tokens[1]).toMatchObject({ operator: ':', value: '192.168.1.1' })
   })
+
+  it('renders tokens inside input control when inlineTokens is enabled', async () => {
+    let clearedAll = 0
+    const query = ref<PropertyFilterQuery>({
+      tokens: [
+        { propertyKey: 'category', operator: '=', value: 'billing', label: '财务套餐' },
+        { operator: ':', value: 'alice' },
+      ],
+      operation: 'and',
+    })
+    const wrapper = mount({
+      components: { CsPropertyFilter },
+      setup() {
+        return {
+          query,
+          properties,
+          options,
+          onClearAll: () => {
+            clearedAll++
+          },
+        }
+      },
+      template: `
+        <CsPropertyFilter
+          v-model:query="query"
+          :filtering-properties="properties"
+          :filtering-options="options"
+          filtering-placeholder="筛选"
+          inline-tokens
+          @clear-all="onClearAll"
+        />
+      `,
+    })
+
+    // tokens 嵌在 .cs-pf-control 内，不渲染下方独立行
+    expect(wrapper.find('.cs-pf-control').exists()).toBe(true)
+    expect(wrapper.find('.cs-pf-tokens-row').exists()).toBe(false)
+    expect(wrapper.findAll('.cs-pf-control .cs-pf-token--inline')).toHaveLength(2)
+
+    const input = wrapper.find('.cs-pf-inline-input')
+    expect(input.attributes('placeholder')).toBe('')
+
+    // 点单个 token 的关闭按钮不展开下拉
+    await wrapper.find('.cs-pf-token-close').trigger('click')
+    expect(query.value.tokens).toHaveLength(1)
+    expect(wrapper.find('.cs-pf-dropdown').exists()).toBe(false)
+
+    // 输入框有文字时点清除只清空输入，不移除 token
+    await input.setValue('temp')
+    await wrapper.find('.cs-pf-control-clear').trigger('click')
+    expect((input.element as HTMLInputElement).value).toBe('')
+    expect(query.value.tokens).toHaveLength(1)
+    expect(clearedAll).toBe(0)
+
+    // 输入框为空时按 Backspace 删除最后一个 token
+    await input.trigger('keydown', { key: 'Backspace' })
+    expect(query.value.tokens).toHaveLength(0)
+    expect(input.attributes('placeholder')).toBe('筛选')
+
+    // 重新加一个 token，空输入时点清除按钮触发 clearAll
+    query.value = {
+      tokens: [{ operator: ':', value: 'bob' }],
+      operation: 'and',
+    }
+    await nextTick()
+    await wrapper.find('.cs-pf-control-clear').trigger('click')
+    expect(query.value.tokens).toHaveLength(0)
+    expect(clearedAll).toBe(1)
+  })
 })

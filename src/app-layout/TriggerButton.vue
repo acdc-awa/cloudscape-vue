@@ -52,6 +52,7 @@ const buttonClasses = computed(() =>
   cx(
     triggerCss.trigger,
     props.variant === 'custom' ? triggerCss.custom : triggerCss.default,
+    props.variant !== 'custom' && 'cs-toolbar-trigger--default',
     props.selected && triggerCss.selected
   )
 )
@@ -98,6 +99,15 @@ defineExpose({ focus })
 </template>
 
 <style scoped>
+/* vendor 的 .trigger 带 all: initial，且 .default 未设 flex 居中，导致图标按基线偏移 */
+button.cs-toolbar-trigger--default:not(#\9) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 0;
+}
+
 .cs-toolbar-trigger-svg {
   display: inline-flex;
   align-items: center;

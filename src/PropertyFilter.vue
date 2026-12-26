@@ -26,6 +26,8 @@ const props = withDefaults(
     disableFreeTextFiltering?: boolean
     /** 是否有外部额外筛选，用于控制「清除筛选」按钮可见性 */
     hasExternalFilters?: boolean
+    /** 是否将已选筛选条件（token）嵌在输入框内部显示 */
+    inlineTokens?: boolean
   }>(),
   {
     filteringOptions: () => [],
@@ -37,6 +39,7 @@ const props = withDefaults(
     disabled: false,
     disableFreeTextFiltering: false,
     hasExternalFilters: false,
+    inlineTokens: false,
   },
 )
 
@@ -347,7 +350,24 @@ function onInputClick(e: MouseEvent) {
   if (props.disabled) return
   const target = e.target as HTMLElement | null
   if (target?.closest('.cs-pf-dropdown, button')) return
+  if (props.inlineTokens) focusInput()
   menuOpen.value = true
+}
+
+function onNativeInput(e: Event) {
+  const val = (e.target as HTMLInputElement).value
+  onInputUpdate(val)
+}
+
+function onInlineClear() {
+  if (inputText.value) {
+    inputText.value = ''
+    activeIndex.value = -1
+    focusInput()
+    return
+  }
+  clearAll()
+  focusInput()
 }
 
 function onInputUpdate(val: string) {
@@ -383,6 +403,16 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     menuOpen.value = false
     activeIndex.value = -1
+    return
+  }
+
+  if (
+    props.inlineTokens &&
+    e.key === 'Backspace' &&
+    !inputText.value &&
+    props.query.tokens.length > 0
+  ) {
+    removeToken(props.query.tokens.length - 1)
     return
   }
 
@@ -438,7 +468,14 @@ function tokenValueLabel(t: PropertyFilterToken): string {
 }
 
 const showTokenRow = computed(
-  () => props.query.tokens.length > 0 || props.hasExternalFilters,
+  () => !props.inlineTokens && (props.query.tokens.length > 0 || props.hasExternalFilters),
+)
+
+const showInlineClear = computed(
+  () =>
+    props.inlineTokens &&
+    !props.disabled &&
+    (inputText.value.length > 0 || props.query.tokens.length > 0 || props.hasExternalFilters),
 )
 
 function applyCustomToken(value: string, label?: string) {
@@ -489,7 +526,66 @@ defineExpose({
   <div ref="rootRef" class="cs-pf-root">
     <div class="cs-pf-bar">
       <div ref="inputWrapRef" class="cs-pf-input-wrap" @keydown="onKeydown" @click="onInputClick">
+        <div
+          v-if="inlineTokens"
+          class="cs-pf-control"
+          :class="{ 'cs-pf-control--disabled': disabled }"
+        >
+          <span class="cs-pf-control-icon" aria-hidden="true">
+            <Icon name="search" />
+          </span>
+
+          <div class="cs-pf-control-content">
+            <ul
+              v-if="query.tokens.length > 0"
+              class="cs-pf-inline-token-list"
+              aria-label="已应用的筛选条件"
+            >
+              <li
+                v-for="(tok, idx) in query.tokens"
+                :key="`${tok.propertyKey || '_free'}-${tok.operator}-${tok.value}-${idx}`"
+                class="cs-pf-token cs-pf-token--inline"
+              >
+                <span class="cs-pf-token-key">{{ tokenPropertyLabel(tok) }}</span>
+                <span class="cs-pf-token-op">{{ tok.propertyKey ? tok.operator : ':' }}</span>
+                <span class="cs-pf-token-val" :title="tokenValueLabel(tok)">{{ tokenValueLabel(tok) }}</span>
+                <button
+                  type="button"
+                  class="cs-pf-token-close"
+                  :disabled="disabled"
+                  :aria-label="`移除筛选条件 ${tokenPropertyLabel(tok)} ${tokenValueLabel(tok)}`"
+                  @click.stop="removeToken(idx)"
+                >
+                  <Icon name="close" size="small" />
+                </button>
+              </li>
+            </ul>
+
+            <input
+              :value="inputText"
+              type="text"
+              class="cs-pf-inline-input"
+              :placeholder="query.tokens.length === 0 ? filteringPlaceholder : ''"
+              :aria-label="filteringAriaLabel"
+              :disabled="disabled"
+              @input="onNativeInput"
+              @focus="onInputFocus"
+            />
+          </div>
+
+          <button
+            v-if="showInlineClear"
+            type="button"
+            class="cs-pf-control-clear"
+            :aria-label="inputText ? '清除输入' : clearFiltersText"
+            @click.stop="onInlineClear"
+          >
+            <Icon name="close" size="small" />
+          </button>
+        </div>
+
         <Input
+          v-else
           :model-value="inputText"
           :placeholder="filteringPlaceholder"
           :aria-label="filteringAriaLabel"
@@ -604,6 +700,102 @@ defineExpose({
   position: relative;
   flex: 1 1 auto;
   min-inline-size: 0;
+}
+
+.cs-pf-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: var(--size-vertical-input-5g8cy5, 32px);
+  padding: 3px 8px 3px 10px;
+  border-radius: var(--border-radius-input-k1q34z, 8px);
+  border: var(--border-width-field-2365x3, 1px) solid
+    var(--color-border-input-default-jtkw9d, #8c8c94);
+  background: var(--color-background-input-default-1u0v1p, #ffffff);
+  box-sizing: border-box;
+  cursor: text;
+}
+
+.cs-pf-control:focus-within:not(.cs-pf-control--disabled) {
+  border-color: var(--color-border-input-focused-ppoq5z, #006ce0);
+  box-shadow: 0 0 0 var(--border-control-focus-ring-shadow-spread-iijyo6, 1px)
+    var(--color-border-item-focused-sewkzn, #006ce0);
+}
+
+.cs-pf-control--disabled {
+  background: var(--color-background-input-disabled-pyvhb1, #ebebf0);
+  border-color: var(--color-border-input-disabled-5m31k6, #ebebf0);
+  color: var(--color-text-input-disabled-s4k7tb, #b4b4bb);
+  cursor: not-allowed;
+}
+
+.cs-pf-control-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--color-text-body-secondary-66ygbb);
+}
+
+.cs-pf-control-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.cs-pf-inline-token-list {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-pf-inline-input {
+  flex: 1 1 80px;
+  min-inline-size: 60px;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--font-size-body-m-tq5a14, 14px);
+  line-height: 20px;
+  color: var(--color-text-body-default-b2us04);
+}
+
+.cs-pf-inline-input::placeholder {
+  color: var(--color-text-input-placeholder-l6klmg, #656871);
+}
+
+.cs-pf-inline-input:disabled {
+  color: var(--color-text-input-disabled-s4k7tb, #b4b4bb);
+  cursor: not-allowed;
+}
+
+.cs-pf-inline-input:disabled::placeholder {
+  color: var(--color-text-input-placeholder-disabled-8cf69l, #b4b4bb);
+}
+
+.cs-pf-control-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-body-secondary-66ygbb);
+  cursor: pointer;
+}
+
+.cs-pf-control-clear:hover {
+  color: var(--color-text-body-default-b2us04);
+  background: var(--color-background-button-normal-hover-1ajrtx);
 }
 
 .cs-pf-count {
@@ -731,13 +923,27 @@ defineExpose({
   align-items: center;
   gap: 4px;
   padding: 2px 6px 2px 8px;
-  border-radius: 8px;
+  border-radius: var(--cs-badge-border-radius, 8px);
   border: 1px solid var(--color-border-status-info-e5c14y);
   background: var(--color-background-status-info-lki61z);
   color: var(--color-text-body-default-b2us04);
   font-size: 12px;
   line-height: 18px;
   max-inline-size: 100%;
+}
+
+.cs-pf-token--inline {
+  padding: 1px 4px 1px 7px;
+  border-radius: var(--cs-badge-border-radius, 6px);
+}
+
+.cs-pf-token--inline .cs-pf-token-val {
+  max-inline-size: 200px;
+}
+
+.cs-pf-token-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .cs-pf-token-key {

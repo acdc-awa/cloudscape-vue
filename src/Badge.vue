@@ -17,27 +17,43 @@ export type BadgeColor =
 const props = withDefaults(
   defineProps<{
     color?: BadgeColor
+    /** 自定义圆角（如 '4px'、'10px'、'999px'）；未传时读 --cs-badge-border-radius，默认 6px */
+    borderRadius?: string
+    /** 允许文本换行（默认不换行，避免表格窄列中短标签竖排） */
+    wrap?: boolean
   }>(),
-  { color: 'grey' }
+  { color: 'grey', borderRadius: undefined, wrap: false }
 )
 
-const classes = computed(() => cx(CS.badge.badge, CS.badge[`badge-color-${props.color}`], 'cs-badge'))
+const classes = computed(() =>
+  cx(CS.badge.badge, CS.badge[`badge-color-${props.color}`], 'cs-badge', props.wrap && 'cs-badge--wrap')
+)
+const badgeStyle = computed(() =>
+  props.borderRadius ? { '--awsui-style-border-radius': props.borderRadius } : undefined
+)
 </script>
 
 <template>
-  <span :class="classes" :data-badge-color="props.color"><slot /></span>
+  <span :class="classes" :style="badgeStyle" :data-badge-color="props.color"><slot /></span>
 </template>
 
 <style>
-/* 统一为柔和半透明底 + 1px 同色细边框 + 6px 中大圆角，
-   浅色模式全系深色字、深色模式全系亮色字，消除黑白字混杂与刺眼色块。 */
+/* 统一为柔和半透明底 + 1px 同色细边框 + 可配圆角（默认 6px），
+   默认不换行（可用 wrap prop 放行长句），浅色模式全系深色字、深色模式全系亮色字。 */
 span.cs-badge:not(#\9) {
-  --awsui-style-border-radius: 6px;
+  --awsui-style-border-radius: var(--cs-badge-border-radius, 6px);
   --awsui-style-border-width: 1px;
   --awsui-style-padding-block: 1px;
   --awsui-style-padding-inline: 8px;
   font-weight: 600;
   line-height: 18px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+span.cs-badge.cs-badge--wrap:not(#\9) {
+  white-space: normal;
+  flex-shrink: 1;
 }
 
 /* ---- Light mode ---- */

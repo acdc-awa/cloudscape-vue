@@ -193,12 +193,7 @@ const mobilePanelDisabled = computed(
   () => isMobile.value && ((Boolean(props.navigationOpen) && hasNavigation.value) || hasRightPanel.value)
 )
 
-const drawerTopOffset = computed(() => {
-  if (isMobile.value) {
-    return props.headerHeight
-  }
-  return props.headerHeight + effectiveToolbarHeight.value
-})
+const drawerTopOffset = computed(() => props.headerHeight + effectiveToolbarHeight.value)
 
 const drawerHeight = computed(
   () => `calc(100dvh - ${drawerTopOffset.value}px - ${props.footerHeight}px)`
@@ -478,7 +473,6 @@ onBeforeUnmount(() => {
             :aria-label="resolvedLabels.navigationToggle"
             :aria-expanded="navigationOpen"
             :selected="navigationOpen"
-            :disabled="mobilePanelDisabled"
             test-id="awsui-app-layout-nav-toggle"
             @click="toggleNavigation"
           />
@@ -521,7 +515,6 @@ onBeforeUnmount(() => {
                 :aria-expanded="activeToolbarDrawerId === drawer.id"
                 :aria-controls="activeToolbarDrawerId === drawer.id ? drawer.id : undefined"
                 :tooltip-text="drawer.ariaLabels.drawerName"
-                :disabled="mobilePanelDisabled"
                 :test-id="`awsui-app-layout-trigger-${drawer.id}`"
                 @click="toggleDrawer(drawer.id)"
               />
@@ -762,8 +755,8 @@ onBeforeUnmount(() => {
   overflow: hidden !important;
 }
 
-/* 移动端（<=688px）：抽屉改用 position: fixed 锚定到可见视口（紧贴 Topbar 下沿），
-   并保留与主页面的可视空隙 + 半透明遮罩，避免用户误以为跳到了独立页面。 */
+/* 移动端（<=688px）：抽屉改用 position: fixed 锚定到可见视口（紧贴 Toolbar 下沿），
+   避免遮挡顶部工具栏，并保留与主页面的可视空隙 + 半透明遮罩。 */
 .cs-app-mobile-backdrop {
   position: fixed;
   inset-inline: 0;
@@ -774,6 +767,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 688px) {
+  .cs-app-toolbar-slot {
+    z-index: 1002 !important;
+  }
+
   .cs-app-nav-wrapper,
   .cs-app-right-wrapper {
     background: transparent !important;

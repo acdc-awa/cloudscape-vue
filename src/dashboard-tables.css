@@ -146,6 +146,11 @@
   margin: 4px;
 }
 
+/* 可缩放 BoardItem 右下角有缩放手柄，表格横向滚动条轨道右端让出 18px 避免重叠 */
+.cs-board-item-resizable .cs-cloudscape-table [class*='awsui_wrapper_']::-webkit-scrollbar-track {
+  margin-inline-end: 18px;
+}
+
 .cs-cloudscape-table [class*='awsui_wrapper_']::-webkit-scrollbar-button {
   display: none;
 }
