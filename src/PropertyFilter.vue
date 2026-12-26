@@ -61,6 +61,17 @@ const propByKey = computed(() => {
   return map
 })
 
+const usedSingleKeys = computed(() => {
+  const set = new Set<string>()
+  for (const t of props.query.tokens) {
+    if (!t.propertyKey) continue
+    if (propByKey.value.get(t.propertyKey)?.single) {
+      set.add(t.propertyKey)
+    }
+  }
+  return set
+})
+
 const optionLabelMap = computed(() => {
   const map = new Map<string, string>()
   for (const o of props.filteringOptions) {
@@ -201,6 +212,7 @@ const suggestions = computed<SuggestionItem[]>(() => {
 
   const kw = rawTrimmed.toLowerCase()
   for (const p of props.filteringProperties) {
+    if (usedSingleKeys.value.has(p.key)) continue
     if (!kw || p.propertyLabel.toLowerCase().includes(kw) || p.key.toLowerCase().includes(kw)) {
       items.push({
         id: `prop:${p.key}`,
@@ -218,6 +230,7 @@ const suggestions = computed<SuggestionItem[]>(() => {
     let matchedOptions = 0
     for (const o of props.filteringOptions) {
       if (matchedOptions >= 8) break
+      if (usedSingleKeys.value.has(o.propertyKey)) continue
       const p = propByKey.value.get(o.propertyKey)
       if (!p) continue
       const display = o.label || o.value

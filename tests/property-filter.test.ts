@@ -188,4 +188,80 @@ describe('CsPropertyFilter', () => {
     expect(query.value.tokens).toHaveLength(0)
     expect(clearedAll).toBe(1)
   })
+
+  it('hides already-selected single properties from stage-1 suggestions while keeping multi-value ones', async () => {
+    const mixedProps: PropertyFilterProperty[] = [
+      { key: 'category', propertyLabel: '分类', single: true },
+      { key: 'operator_name', propertyLabel: '操作人', single: true },
+      { key: 'tag', propertyLabel: '标签' },
+    ]
+    const mixedOpts: PropertyFilterOption[] = [
+      { propertyKey: 'category', value: 'billing', label: '财务套餐' },
+      { propertyKey: 'tag', value: 'vip', label: 'VIP' },
+    ]
+    const query = ref<PropertyFilterQuery>({
+      tokens: [
+        { propertyKey: 'category', operator: '=', value: 'billing', label: '财务套餐' },
+        { propertyKey: 'tag', operator: '=', value: 'vip', label: 'VIP' },
+      ],
+      operation: 'and',
+    })
+    const wrapper = mount({
+      components: { CsPropertyFilter },
+      setup() {
+        return { query, mixedProps, mixedOpts }
+      },
+      template: `
+        <CsPropertyFilter
+          v-model:query="query"
+          :filtering-properties="mixedProps"
+          :filtering-options="mixedOpts"
+        />
+      `,
+    })
+
+    const input = wrapper.find('input')
+    await input.trigger('focus')
+
+    const labels = () => wrapper.findAll('.cs-pf-option').map((b) => b.text())
+    expect(labels().some((t) => t.includes('分类'))).toBe(false)
+    expect(labels().some((t) => t.includes('操作人'))).toBe(true)
+    expect(labels().some((t) => t.includes('标签'))).toBe(true)
+
+    // 搜索关键词也不再推荐已选 single 属性的枚举值
+    await input.setValue('财务')
+    await nextTick()
+    expect(labels().some((t) => t.includes('分类 = 财务套餐'))).toBe(false)
+
+    // 全部 single 属性都已选且无非 single 属性时，空输入不弹出空白下拉框
+    query.value = {
+      tokens: [
+        { propertyKey: 'category', operator: '=', value: 'billing', label: '财务套餐' },
+        { propertyKey: 'operator_name', operator: '=', value: 'alice' },
+      ],
+      operation: 'and',
+    }
+    const singleOnlyWrapper = mount({
+      components: { CsPropertyFilter },
+      setup() {
+        const onlySingle = mixedProps.filter((p) => p.single)
+        return { query, onlySingle, mixedOpts }
+      },
+      template: `
+        <CsPropertyFilter
+          v-model:query="query"
+          :filtering-properties="onlySingle"
+          :filtering-options="mixedOpts"
+        />
+      `,
+    })
+    await singleOnlyWrapper.find('input').trigger('focus')
+    expect(singleOnlyWrapper.find('.cs-pf-dropdown').exists()).toBe(false)
+
+    // 移除 token 后属性重新出现
+    await singleOnlyWrapper.find('.cs-pf-token-close').trigger('click')
+    await singleOnlyWrapper.find('input').trigger('focus')
+    const reopened = singleOnlyWrapper.findAll('.cs-pf-option').map((b) => b.text())
+    expect(reopened.some((t) => t.includes('分类'))).toBe(true)
+  })
 })
