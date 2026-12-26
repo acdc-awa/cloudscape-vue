@@ -9,6 +9,7 @@ const props = withDefaults(
   defineProps<{
     type?: 'error' | 'warning' | 'success' | 'info'
     header?: string
+    iconSize?: 'normal' | 'medium' | 'big'
     dismissible?: boolean
     visible?: boolean
     dismissAriaLabel?: string
@@ -18,6 +19,7 @@ const props = withDefaults(
   {
     type: 'info',
     header: undefined,
+    iconSize: undefined,
     dismissible: false,
     visible: true,
     dismissAriaLabel: 'Dismiss',
@@ -44,8 +46,17 @@ const iconName = computed(() => {
   }
 })
 
+// 带标题的 Alert 提升到 medium 图标（20px）+ 16px/24px 标题，与行高对齐且层次更清晰；
+// 无标题的单行提示仍保持 normal 图标（16px）与 14px/20px 正文对齐。
+const effectiveIconSize = computed(() => props.iconSize ?? (props.header ? 'medium' : 'normal'))
+
 const alertClasses = computed(() =>
-  cx(CS.alert.alert, CS.alert[`type-${props.type}`], CS.alert['icon-size-normal'])
+  cx(
+    CS.alert.alert,
+    CS.alert[`type-${props.type}`],
+    CS.alert[`icon-size-${effectiveIconSize.value}`],
+    props.header && 'cs-alert--has-header'
+  )
 )
 </script>
 
@@ -55,7 +66,7 @@ const alertClasses = computed(() =>
       <div :class="CS.alert['alert-wrapper']">
         <div :class="CS.alert['alert-focus-wrapper']" role="group">
           <div :class="cx(CS.alert.icon, CS.alert.text)">
-            <Icon :name="iconName" size="normal" />
+            <Icon :name="iconName" :size="effectiveIconSize" />
           </div>
           <div :class="cx(CS.alert.message, CS.alert.text)">
             <div v-if="header" :class="CS.alert.header">{{ header }}</div>
@@ -80,3 +91,14 @@ const alertClasses = computed(() =>
     </div>
   </div>
 </template>
+
+<style>
+.cs-alert--has-header .awsui_header_mx3cw_13ufl_199:not(#\9) {
+  font-size: var(--font-size-heading-s-hm1hv8, 16px);
+  line-height: var(--line-height-heading-l-zmt48b, 24px);
+}
+
+.cs-alert--has-header .awsui_content_mx3cw_13ufl_279:not(:empty):not(#\9) {
+  margin-block-start: 2px;
+}
+</style>
